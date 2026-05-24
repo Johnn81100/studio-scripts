@@ -8,18 +8,27 @@ CREATED_DIRS=()
 ADDED_GITIGNORE_ENTRIES=()
 GIT_INITIALIZED=false
 
+sed_inplace() {
+  if [[ "$OSTYPE" == "darwin"* ]]; then
+    sed -i '' "$1" "$2"
+  else
+    sed -i "$1" "$2"
+  fi
+}
+
 rollback() {
   echo ""
   echo "❌ Erreur — rollback en cours..."
+  # Entrées .gitignore d'abord (avant suppression du fichier)
+  for entry in "${ADDED_GITIGNORE_ENTRIES[@]}"; do
+    sed_inplace "\|$entry|d" ./.gitignore
+    echo "   .gitignore — $entry retiré"
+  done
   for f in "${CREATED_FILES[@]}"; do
     rm -f "$f" && echo "   supprimé : $f"
   done
   for d in "${CREATED_DIRS[@]}"; do
     rm -rf "$d" && echo "   supprimé : $d"
-  done
-  for entry in "${ADDED_GITIGNORE_ENTRIES[@]}"; do
-    sed -i "\|$entry|d" ./.gitignore
-    echo "   .gitignore — $entry retiré"
   done
   if [ "$GIT_INITIALIZED" = true ]; then
     rm -rf ./.git && echo "   supprimé : .git"
@@ -35,12 +44,21 @@ PROJECT_NAME=$(basename "$PWD")
 echo "🚀 Setup Studio — $PROJECT_NAME..."
 
 # Dossiers
+DESIGN_CREATED=false
+if [ ! -d "./design" ]; then
+  DESIGN_CREATED=true
+fi
+
 for dir in "./design/maquettes" "./design/exports" "./.claude"; do
   if [ ! -d "$dir" ]; then
     mkdir -p "$dir"
     CREATED_DIRS+=("$dir")
   fi
 done
+
+if [ "$DESIGN_CREATED" = true ]; then
+  CREATED_DIRS+=("./design")
+fi
 
 # design/contexte.md
 if [ ! -f ./design/contexte.md ]; then
