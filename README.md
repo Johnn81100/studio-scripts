@@ -1,6 +1,6 @@
 # studio-scripts
 
-Scripts de setup pour projets Studio — structure design, alias CLI.
+Scripts de setup pour projets Studio — structure design, Claude Code, git.
 
 ## Usage
 
@@ -18,17 +18,23 @@ bash ~/Studio/studio-scripts/setup-studio.sh
 
 ## Ce que ça fait
 
-Crée la structure `design/` à la racine du projet :
+Crée la structure à la racine du projet :
 
 ```
 design/
 ├── maquettes/   — maquettes HTML Alexis (ignorées par git)
-├── contexte/    — contexte sessions design
-├── exports/     — exports finaux
+├── exports/     — exports finaux (ignorés par git)
 └── contexte.md  — design system du projet (couleurs, typo, spacing…)
+CLAUDE.md        — instructions projet pour Claude Code
+.claude/         — config Claude Code (ignorée par git)
+.gitignore       — design/maquettes/, design/exports/, .claude/
 ```
 
-Ajoute aussi `design/maquettes/` au `.gitignore` du projet.
+**Commité dans le repo :** `.gitignore`, `design/contexte.md`, `CLAUDE.md`
+
+**Ignoré par git :** `design/maquettes/`, `design/exports/`, `.claude/`
+
+Si le dossier n'a pas encore de repo git, le script en initialise un avec un commit initial.
 
 **Idempotent** — relancer le script sur un projet existant ne modifie rien.
 
