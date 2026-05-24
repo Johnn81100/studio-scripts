@@ -42,6 +42,8 @@ Si le dossier n'a pas encore de repo git, le script en initialise un avec un com
 
 **Compatible macOS / Linux / Windows (Git Bash)** — détection automatique de l'OS pour `sed`.
 
+**Sécurisé** — refuse de s'exécuter depuis `~` ou `/` pour éviter de polluer le dossier utilisateur.
+
 ## Installation de l'alias
 
 Dans `~/.bashrc` :
