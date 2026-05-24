@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # setup-studio.sh — Structure de base pour un nouveau projet Studio
 # Usage : bash ~/Studio/studio-scripts/setup-studio.sh
 
@@ -21,8 +21,10 @@ rollback() {
   echo "❌ Erreur — rollback en cours..."
   # Entrées .gitignore d'abord (avant suppression du fichier)
   for entry in "${ADDED_GITIGNORE_ENTRIES[@]}"; do
-    sed_inplace "\|$entry|d" ./.gitignore
-    echo "   .gitignore — $entry retiré"
+    if [ -f ./.gitignore ]; then
+      sed_inplace "\|$entry|d" ./.gitignore
+      echo "   .gitignore — $entry retiré"
+    fi
   done
   for f in "${CREATED_FILES[@]}"; do
     rm -f "$f" && echo "   supprimé : $f"
@@ -137,6 +139,7 @@ fi
 # .claude/settings.json
 if [ ! -f ./.claude/settings.json ]; then
   echo '{}' > ./.claude/settings.json
+  CREATED_FILES+=("./.claude/settings.json")
 fi
 
 echo ""
