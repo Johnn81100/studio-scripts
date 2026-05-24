@@ -38,6 +38,10 @@ Si le dossier n'a pas encore de repo git, le script en initialise un avec un com
 
 **Idempotent** — relancer le script sur un projet existant ne modifie rien.
 
+**Atomique** — si une erreur survient, le script rollback automatiquement : fichiers créés supprimés, entrées `.gitignore` retirées, `.git/` supprimé si initialisé par le script.
+
+**Compatible macOS / Linux / Windows (Git Bash)** — détection automatique de l'OS pour `sed`.
+
 ## Installation de l'alias
 
 Dans `~/.bashrc` :
