@@ -41,6 +41,11 @@ rollback() {
 
 trap rollback ERR
 
+if [ "$PWD" = "$HOME" ] || [ "$PWD" = "/" ]; then
+  echo "⚠️  Ne pas lancer depuis ~ ou / — navigue d'abord dans ton projet."
+  exit 1
+fi
+
 PROJECT_NAME=$(basename "$PWD")
 
 echo "🚀 Setup Studio — $PROJECT_NAME..."
