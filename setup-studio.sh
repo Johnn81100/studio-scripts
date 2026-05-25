@@ -156,6 +156,7 @@ fi
 
 echo ""
 echo "✅ Structure prête :"
+echo "   .gitattributes       — fins de ligne LF (commité)"
 echo "   ./design/contexte.md — design system Alexis (commité)"
 echo "   ./design/maquettes/  — maquettes HTML (ignorées par git)"
 echo "   ./design/exports/    — exports (ignorés par git)"
