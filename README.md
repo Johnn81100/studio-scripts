@@ -40,7 +40,9 @@ Si le dossier n'a pas encore de repo git, le script en initialise un avec un com
 
 **Idempotent** — relancer le script sur un projet existant ne modifie rien.
 
-**Atomique** — si une erreur survient, le script rollback automatiquement : fichiers créés supprimés, entrées `.gitignore` retirées, `.git/` supprimé si initialisé par le script.
+**Atomique** — si une erreur survient, le script rollback automatiquement : fichiers créés supprimés (dans l'ordre inverse de création), entrées `.gitignore` retirées, `.git/` supprimé si initialisé par le script.
+
+**Robuste** — `set -euo pipefail` : arrêt immédiat sur toute erreur, variable non définie ou échec dans un pipe. Seuls les fichiers effectivement créés par le script sont commités (`git add` ciblé via `CREATED_FILES`).
 
 **Compatible macOS / Linux / Windows (Git Bash)** — détection automatique de l'OS pour `sed`.
 
