@@ -91,6 +91,13 @@ else
   echo "   ./design/contexte.md — déjà présent, conservé"
 fi
 
+# .gitattributes
+if [ ! -f ./.gitattributes ]; then
+  echo '* text=auto eol=lf' > ./.gitattributes
+  CREATED_FILES+=("./.gitattributes")
+  echo "   .gitattributes — créé (eol=lf)"
+fi
+
 # .gitignore
 if [ ! -f ./.gitignore ]; then
   touch ./.gitignore
@@ -163,7 +170,7 @@ else
   if [ ! -d ./.git ]; then
     git init
     GIT_INITIALIZED=true
-    git add .gitignore design/contexte.md CLAUDE.md
+    git add .gitattributes .gitignore design/contexte.md CLAUDE.md
     git commit -m "init: structure Studio — $PROJECT_NAME"
     echo "   git — repo initialisé"
   else
