@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set -euo pipefail
 # setup-studio.sh — Structure de base pour un nouveau projet Studio
 # Usage : bash ~/Studio/studio-scripts/setup-studio.sh
 
@@ -29,8 +30,8 @@ rollback() {
   for f in "${CREATED_FILES[@]}"; do
     rm -f "$f" && echo "   supprimé : $f"
   done
-  for d in "${CREATED_DIRS[@]}"; do
-    rm -rf "$d" && echo "   supprimé : $d"
+  for (( i=${#CREATED_DIRS[@]}-1; i>=0; i-- )); do
+    rm -rf "${CREATED_DIRS[$i]}" && echo "   supprimé : ${CREATED_DIRS[$i]}"
   done
   if [ "$GIT_INITIALIZED" = true ]; then
     rm -rf ./.git && echo "   supprimé : .git"
@@ -171,7 +172,9 @@ else
   if [ ! -d ./.git ]; then
     git init
     GIT_INITIALIZED=true
-    git add .gitattributes .gitignore design/contexte.md CLAUDE.md
+    for f in "${CREATED_FILES[@]}"; do
+      git add "$f"
+    done
     git commit -m "init: structure Studio — $PROJECT_NAME"
     echo "   git — repo initialisé"
   else
