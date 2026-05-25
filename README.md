@@ -30,11 +30,13 @@ CLAUDE.md        — instructions projet pour Claude Code
 .gitignore       — design/maquettes/, design/exports/, .claude/
 ```
 
-**Commité dans le repo :** `.gitignore`, `design/contexte.md`, `CLAUDE.md`
+**Commité dans le repo :** `.gitattributes`, `.gitignore`, `design/contexte.md`, `CLAUDE.md`
 
 **Ignoré par git :** `design/maquettes/`, `design/exports/`, `.claude/`
 
 Si le dossier n'a pas encore de repo git, le script en initialise un avec un commit initial.
+
+> ⚠️ Sur un repo existant, `.gitattributes` est créé sur le disque mais pas commité automatiquement. Normaliser les fins de ligne sur un repo existant est une décision d'équipe — faire `git add --renormalize .` manuellement quand tout le monde est synced.
 
 **Idempotent** — relancer le script sur un projet existant ne modifie rien.
 
