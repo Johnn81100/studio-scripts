@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # setup-studio.sh — Structure de base pour un nouveau projet Studio
-# Usage : bash ~/Studio/studio-scripts/setup-studio.sh
+# Usage : studio-setup
 
 # — Rollback —
 CREATED_FILES=()
@@ -172,9 +172,7 @@ else
   if [ ! -d ./.git ]; then
     git init
     GIT_INITIALIZED=true
-    for f in "${CREATED_FILES[@]}"; do
-      git add "$f"
-    done
+    git add .
     git commit -m "init: structure Studio — $PROJECT_NAME"
     echo "   git — repo initialisé"
   else
