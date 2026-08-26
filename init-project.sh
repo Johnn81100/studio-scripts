@@ -110,6 +110,14 @@ for arg in "$@"; do
   esac
 done
 
+# --mobile ne pilote qu'une chose : la variante de docs/security/owasp.md.
+# Sans docs/, il n'a aucun effet. On le signale plutôt que de l'ignorer en
+# silence - mais on ne refuse pas : la combinaison est inoffensive, et la
+# faire échouer gênerait un alias ou un script appelant.
+if [ "$MOBILE" = true ] && [ "$WITH_DOCS" = false ]; then
+  echo "⚠️  --mobile ignoré : sans docs/, il n'y a pas de checklist OWASP à choisir."
+fi
+
 # ----------------------------------------------------------------------------
 # Garde-fou : ne jamais s'exécuter depuis le home ou la racine
 # Le script écrit et git init dans le dossier courant - une erreur de

@@ -59,6 +59,10 @@ fresh opt-nodocs && bash "$SCRIPT" --no-docs >/dev/null 2>&1
 [ ! -f CHANGELOG.md ] && ok "--no-docs : aucun CHANGELOG.md" || ko "--no-docs : CHANGELOG.md créé quand même"
 
 fresh opt-combo && bash "$SCRIPT" --mobile --no-docs >/dev/null 2>&1
+fresh opt-combo-msg; out=$(bash "$SCRIPT" --mobile --no-docs 2>&1)
+echo "$out" | grep -q -- "--mobile ignoré" && ok "--mobile --no-docs : ignoré signalé" || ko "combinaison sans objet non signalée"
+fresh opt-nodocs-msg; out=$(bash "$SCRIPT" --no-docs 2>&1)
+echo "$out" | grep -q -- "--mobile ignoré" && ko "avertissement à tort sur --no-docs seul" || ok "--no-docs seul : aucun avertissement"
 [ ! -d docs ] && ok "--mobile --no-docs : combinaison acceptée" || ko "combinaison refusée"
 
 fresh opt-inverse && bash "$SCRIPT" --no-docs --mobile >/dev/null 2>&1
