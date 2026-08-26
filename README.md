@@ -1,20 +1,25 @@
 # studio-scripts
 
-Scripts de setup pour projets Studio — structure design, Claude Code, git.
+Scripts de démarrage de projet - structure design, documentation de cadrage, Claude Code, git.
 
 ## Usage
 
 Dans un nouveau projet :
 
 ```bash
-studio-setup
+init-project                    # projet web (défaut)
+init-project --mobile           # checklist OWASP Mobile Top 10
+init-project --no-docs          # sans docs/ (design pur, POC jetable)
+init-project --mobile --no-docs # les deux
 ```
 
-Ou sans alias :
+Sans installation :
 
 ```bash
-bash ~/Studio/studio-scripts/setup-studio.sh
+bash ~/Studio/studio-scripts/init-project.sh
 ```
+
+Une option inconnue est refusée avec la liste des options valides, sans rien créer.
 
 ## Ce que ça fait
 
@@ -22,42 +27,137 @@ Crée la structure à la racine du projet :
 
 ```
 design/
-├── maquettes/   — maquettes HTML Alexis (ignorées par git)
-├── exports/     — exports finaux (ignorés par git)
-└── contexte.md  — design system du projet (couleurs, typo, spacing…)
-CLAUDE.md        — instructions projet pour Claude Code
-.claude/         — config Claude Code (ignorée par git)
-.gitignore       — design/maquettes/, design/exports/, .claude/
+├── maquettes/          - maquettes HTML Alexis
+└── contexte.md         - design system du projet (couleurs, typo, spacing…)
+docs/
+├── README.md           - index : quel fichier ouvrir et quand
+├── architecture.md     - les cinq piliers, à remplir au démarrage
+├── security/owasp.md   - checklist OWASP, à remplir feature par feature
+└── adr/
+    ├── README.md       - index des décisions
+    ├── 0000-template.md
+    └── 0001-utiliser-les-adr.md
+.claude/                - config, skills et agents Claude Code
+brief/                  - documents fournis par le client (ignorés par git)
+CHANGELOG.md            - historique des versions, format Keep a Changelog
+.gitattributes          - fins de ligne LF
+.gitignore
 ```
 
-**Commité dans le repo :** `.gitattributes`, `.gitignore`, `design/contexte.md`, `CLAUDE.md`
+**Commité :** tout, sauf ce qui suit.
 
-**Ignoré par git :** `design/maquettes/`, `design/exports/`, `.claude/`
+**Ignoré par git :** `brief/` (documents client) et `.claude/settings.local.json` (permissions personnelles, écrit automatiquement par Claude Code).
+
+Les maquettes sont versionnées : produites par un LLM, elles ne sont pas reproductibles à l'identique - ce sont des sources, pas des artefacts.
+
+### brief/ - les sources du client
+
+Cahier des charges, spécifications, maquettes reçues, comptes rendus de cadrage. Ce sont des documents qui ne t'appartiennent pas : ils restent sur ta machine et n'entrent jamais dans un dépôt que le client ou un tiers pourrait cloner.
+
+Ignoré par git ne veut pas dire invisible : Claude Code lit ces fichiers normalement, ce qui est tout l'intérêt du dossier.
+
+Deux points de vigilance, rappelés dans le `brief/README.md` généré :
+
+- pas d'identifiants ni de clés dedans, ils vont dans un gestionnaire de mots de passe
+- le dossier n'étant pas versionné, il n'est pas sauvegardé - prévoir une copie ailleurs
+
+### Le commit initial
 
 Si le dossier n'a pas encore de repo git, le script en initialise un avec un commit initial.
 
-> ⚠️ Sur un repo existant, `.gitattributes` est créé sur le disque mais pas commité automatiquement. Normaliser les fins de ligne sur un repo existant est une décision d'équipe — faire `git add --renormalize .` manuellement quand tout le monde est synced.
+**Il est ciblé** : seuls les fichiers créés par le script y entrent. Ce qui existait déjà dans le dossier - brouillons, `.env`, skills, code d'un autre outil - reste non suivi, et le script affiche combien d'éléments il a laissés de côté. À toi de faire le `git add` correspondant après avoir vérifié.
 
-**Idempotent** — relancer le script sur un projet existant ne modifie rien.
+Si un `.gitignore` préexistant couvre un fichier que le script vient de créer, ce fichier est écarté du commit plutôt que forcé : ta règle prime.
 
-**Atomique** — si une erreur survient, le script rollback automatiquement : fichiers créés supprimés (dans l'ordre inverse de création), entrées `.gitignore` retirées, `.git/` supprimé si initialisé par le script.
+### Pas de CLAUDE.md
 
-**Robuste** — `set -euo pipefail` : arrêt immédiat sur toute erreur, variable non définie ou échec dans un pipe. Seuls les fichiers effectivement créés par le script sont commités (`git add` ciblé via `CREATED_FILES`).
+Le script ne le génère plus. Au démarrage il n'aurait que des placeholders à écrire, et un fichier chargé à chaque session qui ne contient rien coûte du contexte sans changer de comportement. Lancer `/init` une fois la stack en place - le message de fin le rappelle.
 
-**Compatible macOS / Linux / Windows (Git Bash)** — détection automatique de l'OS pour `sed`.
+Les règles de maintenance de la doc vivent dans `~/.claude/CLAUDE.md`, conditionnées à l'existence de chaque fichier.
 
-**Sécurisé** — refuse de s'exécuter depuis `~` ou `/` pour éviter de polluer le dossier utilisateur.
+### Les quatre outils de suivi
 
-## Installation de l'alias
+| Fichier | Déclencheur |
+|---|---|
+| `architecture.md` | Jour zéro, si possible avec le client. Relu en fin de phase. |
+| `security/owasp.md` | À chaque feature touchant auth, données ou entrées non fiables. Reste vide au démarrage, c'est normal. |
+| `adr/` | Au moment où on tranche une décision structurante. |
+| `CHANGELOG.md` | À chaque PR, avant validation. À la racine, pas dans `docs/` - convention Keep a Changelog, GitHub/GitLab l'affichent automatiquement à cet emplacement. |
 
-Dans `~/.bashrc` :
+> ⚠️ Sur un repo existant, `.gitattributes` est créé sur le disque mais pas commité automatiquement. Normaliser les fins de ligne sur un repo existant est une décision d'équipe - faire `git add --renormalize .` manuellement quand tout le monde est synced.
+
+## Garanties
+
+**Idempotent** - relancer le script ne modifie aucun fichier existant. Les entrées `.gitignore` sont comparées en ligne entière et en littéral (`grep -qxF`), donc pas de doublon ni de faux positif sur une sous-chaîne.
+
+**Atomique** - toute erreur déclenche un rollback : fichiers créés supprimés, dossiers retirés dans l'ordre inverse de création, entrées `.gitignore` restaurées, `.git/` supprimé s'il a été initialisé par le script. Un `design/` ou un `docs/` préexistant n'est jamais touché.
+
+**Robuste** - `set -Eeuo pipefail`. Le `E` (errtrace) propage le trap `ERR` aux fonctions et sous-shells : sans lui, une erreur dans une fonction sortirait sans déclencher le rollback.
+
+**Portable** - aucun appel à `sed`, donc aucune détection d'OS. Fonctionne tel quel sur macOS, Linux et Windows (Git Bash).
+
+**Sécurisé** - refuse de s'exécuter depuis `~` ou `/`.
+
+## Installation
 
 ```bash
-alias studio-setup="bash ~/Studio/studio-scripts/setup-studio.sh"
+mkdir -p ~/bin
+ln -sf ~/Studio/studio-scripts/init-project.sh ~/bin/init-project
+chmod +x ~/Studio/studio-scripts/init-project.sh
 ```
 
-Puis :
+Le lien symbolique évite d'avoir deux copies à synchroniser : les modifications dans le dépôt sont prises en compte immédiatement.
+
+Vérifier que `~/bin` est dans le PATH :
 
 ```bash
+echo $PATH | tr ':' '\n' | grep "$HOME/bin"
+```
+
+Si rien ne sort, l'ajouter :
+
+```bash
+echo 'export PATH="$HOME/bin:$PATH"' >> ~/.bashrc
 source ~/.bashrc
+```
+
+## Après avoir modifié le script
+
+Dans cet ordre, depuis le dépôt :
+
+```bash
+cd ~/Studio/studio-scripts
+
+# 1. Syntaxe - ne lance rien, vérifie seulement que le script est valide
+bash -n init-project.sh
+
+# 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
+shellcheck init-project.sh
+
+# 3. Suite de tests - 73 cas, dans un dossier temporaire, sans effet sur tes projets
+bash test-init-project.sh init-project.sh
+
+# 4. Commit une fois les trois au vert
+git add init-project.sh
+git commit -m "..."
+```
+
+Si `shellcheck` n'est pas installé : `winget install koalaman.shellcheck` (Windows) ou `brew install shellcheck` (macOS).
+
+La suite de tests se termine par un décompte et sort en code 1 si un cas échoue - utilisable tel quel dans un hook ou une CI.
+
+### Quand un test échoue
+
+Un échec ne dit pas de quel côté est l'erreur : le script peut être en cause, le test aussi. Vérifier l'assertion avant de modifier le script.
+
+### Après une modification du contenu généré
+
+Les templates sont dans des heredocs. Certains tests vérifient leur contenu - nombre de piliers, lignes du tableau OWASP, absence de techno codée en dur. Ajouter un pilier ou une ligne OWASP demande de mettre à jour l'assertion correspondante dans `test-init-project.sh`.
+
+## Tester une modification sans commiter
+
+```bash
+cd $(mktemp -d)
+bash ~/Studio/studio-scripts/init-project.sh
+tree -a -I '.git'
 ```
