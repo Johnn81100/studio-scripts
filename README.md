@@ -100,25 +100,24 @@ Les règles de maintenance de la doc vivent dans `~/.claude/CLAUDE.md`, conditio
 
 ## Installation
 
+Dans `~/.bashrc` :
+
 ```bash
-mkdir -p ~/bin
-ln -sf ~/Studio/studio-scripts/init-project.sh ~/bin/init-project
-chmod +x ~/Studio/studio-scripts/init-project.sh
+alias init-project="bash ~/Studio/studio-scripts/init-project.sh"
 ```
 
-Le lien symbolique évite d'avoir deux copies à synchroniser : les modifications dans le dépôt sont prises en compte immédiatement.
-
-Vérifier que `~/bin` est dans le PATH :
+Puis :
 
 ```bash
-echo $PATH | tr ':' '\n' | grep "$HOME/bin"
-```
-
-Si rien ne sort, l'ajouter :
-
-```bash
-echo 'export PATH="$HOME/bin:$PATH"' >> ~/.bashrc
 source ~/.bashrc
+```
+
+L'alias pointe directement sur le dépôt : une modification du script est prise en compte immédiatement, il n'y a pas de copie à synchroniser.
+
+Un alias n'existe que dans un shell bash interactif. Depuis un script, depuis PowerShell ou depuis un outil qui lance une commande non interactive, appeler le chemin complet :
+
+```bash
+bash ~/Studio/studio-scripts/init-project.sh
 ```
 
 ## Après avoir modifié le script
