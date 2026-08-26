@@ -86,6 +86,13 @@ Les règles de maintenance de la doc vivent dans `~/.claude/CLAUDE.md`, conditio
 
 > ⚠️ Sur un repo existant, `.gitattributes` est créé sur le disque mais pas commité automatiquement. Normaliser les fins de ligne sur un repo existant est une décision d'équipe - faire `git add --renormalize .` manuellement quand tout le monde est synced.
 
+## Ce que le script ne fait pas
+
+- **Aucun remote, aucun push.** Le commit initial reste local. Créer le dépôt distant et le lier est une décision qui t'appartient.
+- **Aucune stack.** Ni `npm init`, ni framework, ni gestionnaire de paquets : le script ne présume pas de la techno. Il pose la structure de cadrage, tu poses le code.
+- **Aucun `CLAUDE.md`** - voir [Pas de CLAUDE.md](#pas-de-claudemd).
+- **Aucun `git add` sur un dépôt existant.** Les fichiers sont créés sur le disque, l'index n'est pas touché : c'est à toi de relire puis d'ajouter.
+
 ## Garanties
 
 **Idempotent** - relancer le script ne modifie aucun fichier existant. Les entrées `.gitignore` sont comparées en ligne entière et en littéral (`grep -qxF`), donc pas de doublon ni de faux positif sur une sous-chaîne.
@@ -97,6 +104,26 @@ Les règles de maintenance de la doc vivent dans `~/.claude/CLAUDE.md`, conditio
 **Portable** - aucun appel à `sed`, donc aucune détection d'OS. Fonctionne tel quel sur macOS, Linux et Windows (Git Bash).
 
 **Sécurisé** - refuse de s'exécuter depuis `~` ou `/`.
+
+## En cas d'échec
+
+Le script est transactionnel : il n'existe pas d'état intermédiaire. Soit tout est créé, soit rien ne l'est.
+
+```
+❌ Échec ligne 525 : grep -q "motif-absent" ./CHANGELOG.md
+   rollback en cours...
+   supprimé : ./design/contexte.md
+   supprimé : ./design/maquettes/.gitkeep
+↩️  Projet dans l'état initial.
+```
+
+La première ligne nomme la ligne et la commande fautives. Sans elle, une commande qui échoue sans rien écrire sur `stderr` - un `grep -q` qui ne trouve pas son motif, par exemple - ne laisserait aucune trace de sa cause, alors même que le rollback vient de tout effacer.
+
+Ce qui suit liste ce qui a été défait, dans l'ordre. Le dossier revient à son état d'avant : rien à nettoyer à la main, tu peux corriger et relancer directement.
+
+Ce qui existait avant le lancement n'est jamais touché - un `design/` ou un `docs/` préexistant, tes brouillons, ton `.gitignore`. Seul ce que le script a lui-même créé est retiré.
+
+Le code de sortie est `1`, exploitable dans un script appelant.
 
 ## Prérequis
 
