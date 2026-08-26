@@ -10,7 +10,6 @@ Dans un nouveau projet :
 init-project                    # projet web (défaut)
 init-project --mobile           # checklist OWASP Mobile Top 10
 init-project --no-docs          # sans docs/ ni CHANGELOG.md (design pur, POC jetable)
-init-project --mobile --no-docs # les deux
 ```
 
 Sans installation :
@@ -175,7 +174,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh
 
-# 3. Suite de tests - 76 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 78 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert
