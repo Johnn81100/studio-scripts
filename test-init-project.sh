@@ -205,7 +205,8 @@ echo " 9. GIT"
 echo "════════════════════════════════════════════════════════"
 
 fresh git-commit && bash "$SCRIPT" >/dev/null 2>&1
-check "commit initial : 11 fichiers" "$(git ls-files | wc -l)" "11"
+check "commit initial : 12 fichiers" "$(git ls-files | wc -l)" "12"
+git ls-files | grep -qx 'design/maquettes/.gitkeep' && ok "design/maquettes/ commité via .gitkeep" || ko ".gitkeep absent du commit"
 git ls-files | grep -q '.claude/settings.json' && ok "settings.json commité" || ko "settings.json non commité"
 git ls-files | grep -qx 'CHANGELOG.md' && ok "CHANGELOG.md commité" || ko "CHANGELOG.md non commité"
 echo '{}' > .claude/settings.local.json
@@ -224,7 +225,7 @@ echo "TOKEN=secret" > .env; echo "brouillon" > notes.txt
 mkdir -p src && echo "x" > src/vieux.js
 bash "$SCRIPT" >/dev/null 2>&1
 git ls-files | grep -qE '\.env|notes\.txt|vieux\.js' && ko "fichier étranger commité" || ok "aucun fichier étranger commité"
-check "commit ciblé : 11 fichiers" "$(git ls-files | wc -l)" "11"
+check "commit ciblé : 12 fichiers" "$(git ls-files | wc -l)" "12"
 
 fresh git-gitignore-pre && printf 'node_modules/\n' > .gitignore
 bash "$SCRIPT" >/dev/null 2>&1
