@@ -1,0 +1,243 @@
+#!/usr/bin/env bash
+# ============================================================================
+# test-init-project.sh - suite de tests pour init-project.sh
+#
+# Usage : ./test-init-project.sh /chemin/vers/init-project.sh
+#
+# Chaque test part d'un dossier neuf sous /tmp. Aucun effet sur tes projets.
+# ============================================================================
+
+SCRIPT="${1:-}"
+[ -f "$SCRIPT" ] || { echo "Usage: $0 /chemin/vers/init-project.sh"; exit 1; }
+SCRIPT=$(cd "$(dirname "$SCRIPT")" && pwd)/$(basename "$SCRIPT")
+
+BASE=$(mktemp -d)
+PASS=0; FAIL=0
+
+ok()   { PASS=$((PASS+1)); echo "  ✓ $1"; }
+ko()   { FAIL=$((FAIL+1)); echo "  ✗ $1"; }
+check(){ if [ "$2" = "$3" ]; then ok "$1"; else ko "$1 (attendu: $3 / obtenu: $2)"; fi; }
+
+# Dossier de projet neuf, sans identité git héritée sauf demande explicite
+fresh() {
+  local d="$BASE/$1"
+  rm -rf "$d"; mkdir -p "$d"; cd "$d" || exit 1
+}
+
+export GIT_AUTHOR_NAME="Test" GIT_AUTHOR_EMAIL="t@t.t"
+export GIT_COMMITTER_NAME="Test" GIT_COMMITTER_EMAIL="t@t.t"
+
+echo "════════════════════════════════════════════════════════"
+echo " 1. ANALYSE STATIQUE"
+echo "════════════════════════════════════════════════════════"
+bash -n "$SCRIPT" 2>/dev/null && ok "syntaxe bash valide" || ko "syntaxe bash"
+if command -v shellcheck >/dev/null 2>&1; then
+  shellcheck "$SCRIPT" >/dev/null 2>&1 && ok "shellcheck sans avertissement" || ko "shellcheck"
+else
+  echo "  – shellcheck non installé, test sauté"
+fi
+grep -q 'set -Eeuo pipefail' "$SCRIPT" && ok "set -Eeuo pipefail présent" || ko "flags set manquants"
+grep -q 'trap rollback ERR' "$SCRIPT" && ok "trap ERR déclaré" || ko "trap ERR absent"
+
+echo ""
+echo "════════════════════════════════════════════════════════"
+echo " 2. OPTIONS"
+echo "════════════════════════════════════════════════════════"
+
+fresh opt-defaut && bash "$SCRIPT" >/dev/null 2>&1
+[ -f docs/architecture.md ] && ok "défaut : docs/ créé" || ko "défaut : docs/ manquant"
+grep -q "Top 10:2025" docs/security/owasp.md && ok "défaut : variante web" || ko "défaut : mauvaise variante"
+
+fresh opt-mobile && bash "$SCRIPT" --mobile >/dev/null 2>&1
+grep -q "Mobile Top 10" docs/security/owasp.md && ok "--mobile : variante mobile" || ko "--mobile : mauvaise variante"
+
+fresh opt-nodocs && bash "$SCRIPT" --no-docs >/dev/null 2>&1
+[ ! -d docs ] && ok "--no-docs : aucun docs/" || ko "--no-docs : docs/ créé quand même"
+[ -d design/maquettes ] && ok "--no-docs : design/ créé quand même" || ko "--no-docs : design/ manquant"
+[ ! -d design/exports ] && ok "design/exports/ supprimé du script" || ko "design/exports/ encore créé"
+[ ! -f CHANGELOG.md ] && ok "--no-docs : aucun CHANGELOG.md" || ko "--no-docs : CHANGELOG.md créé quand même"
+
+fresh opt-combo && bash "$SCRIPT" --mobile --no-docs >/dev/null 2>&1
+[ ! -d docs ] && ok "--mobile --no-docs : combinaison acceptée" || ko "combinaison refusée"
+
+fresh opt-inverse && bash "$SCRIPT" --no-docs --mobile >/dev/null 2>&1
+[ ! -d docs ] && ok "ordre des options indifférent" || ko "ordre des options significatif"
+
+fresh opt-inconnue
+out=$(bash "$SCRIPT" --nawak 2>&1); rc=$?
+check "option inconnue : code retour 1" "$rc" "1"
+echo "$out" | grep -q "Option inconnue" && ok "option inconnue : message clair" || ko "message absent"
+[ ! -d design ] && ok "option inconnue : rien créé" || ko "option inconnue : fichiers créés"
+
+echo ""
+echo "════════════════════════════════════════════════════════"
+echo " 3. GARDE-FOUS"
+echo "════════════════════════════════════════════════════════"
+
+out=$(cd "$HOME" && bash "$SCRIPT" 2>&1); rc=$?
+check "refus depuis \$HOME" "$rc" "1"
+out=$(cd / && bash "$SCRIPT" 2>&1); rc=$?
+check "refus depuis /" "$rc" "1"
+
+echo ""
+echo "════════════════════════════════════════════════════════"
+echo " 4. IDEMPOTENCE"
+echo "════════════════════════════════════════════════════════"
+
+fresh idem && bash "$SCRIPT" >/dev/null 2>&1
+echo "MODIFIÉ PAR L'UTILISATEUR" >> docs/architecture.md
+echo "note perso" >> design/contexte.md
+echo "## [1.0.0] - $(date +%Y-%m-%d)" >> CHANGELOG.md
+bash "$SCRIPT" >/dev/null 2>&1
+grep -q "MODIFIÉ PAR L'UTILISATEUR" docs/architecture.md && ok "2e run : architecture.md non écrasé" || ko "architecture.md écrasé"
+grep -q "note perso" design/contexte.md && ok "2e run : contexte.md non écrasé" || ko "contexte.md écrasé"
+grep -q '\[1.0.0\]' CHANGELOG.md && ok "2e run : CHANGELOG.md non écrasé" || ko "CHANGELOG.md écrasé"
+check "2e run : pas de doublon .gitignore" "$(wc -l < .gitignore)" "2"
+
+fresh idem-variante && bash "$SCRIPT" >/dev/null 2>&1
+bash "$SCRIPT" --mobile >/dev/null 2>&1
+grep -q "Top 10:2025" docs/security/owasp.md && ok "relance --mobile : fichier existant conservé" || ko "owasp.md écrasé par la variante"
+
+echo ""
+echo "════════════════════════════════════════════════════════"
+echo " 5. CONTEXTE PRÉEXISTANT"
+echo "════════════════════════════════════════════════════════"
+
+fresh pre-design && mkdir -p design && echo "garder" > design/perso.txt
+bash "$SCRIPT" >/dev/null 2>&1
+[ -f design/perso.txt ] && ok "design/ préexistant : contenu préservé" || ko "contenu de design/ perdu"
+
+fresh pre-docs && mkdir -p docs && echo "garder" > docs/perso.md
+bash "$SCRIPT" >/dev/null 2>&1
+[ -f docs/perso.md ] && ok "docs/ préexistant : contenu préservé" || ko "contenu de docs/ perdu"
+
+fresh pre-gitignore && printf 'node_modules/\n*.log\n' > .gitignore
+bash "$SCRIPT" >/dev/null 2>&1
+grep -qx 'node_modules/' .gitignore && ok ".gitignore préexistant : lignes conservées" || ko "lignes perdues"
+check ".gitignore : 2 entrées ajoutées" "$(wc -l < .gitignore)" "4"
+
+fresh pre-claude-ignore && printf '.claude/\n' > .gitignore
+bash "$SCRIPT" >/dev/null 2>&1
+grep -qx '.claude/settings.local.json' .gitignore && ok "grep -x : pas de faux positif sur .claude/" || ko "entrée non ajoutée (bug -x)"
+[ -d .git ] && ok ".gitignore couvrant un fichier créé : pas de rollback" || ko "rollback déclenché (git add sur chemin ignoré)"
+git ls-files | grep -q '.claude/settings.json' && ko "fichier ignoré commité de force" || ok "fichier ignoré écarté du commit"
+
+fresh pre-claude-dir && mkdir -p .claude/skills && echo "skill" > .claude/skills/test.md
+bash "$SCRIPT" >/dev/null 2>&1
+[ -f .claude/skills/test.md ] && ok ".claude/ préexistant : skills préservés" || ko "skills perdus"
+git ls-files | grep -q '.claude/skills/test.md' && ko "skills préexistants commités (add non ciblé)" || ok "skills préexistants laissés non suivis"
+git check-ignore -q .claude/skills/test.md && ko "skills ignorés par git (mauvais)" || ok "skills non ignorés, prêts à être ajoutés"
+
+fresh pre-git && git init -q . && echo x > fichier.txt && git add . && git commit -qm "existant"
+bash "$SCRIPT" >/dev/null 2>&1
+check "repo existant : pas de nouveau commit" "$(git rev-list --count HEAD)" "1"
+
+echo ""
+echo "════════════════════════════════════════════════════════"
+echo " 6. ROLLBACK"
+echo "════════════════════════════════════════════════════════"
+
+# Échec provoqué : git présent mais aucune identité configurable
+fail_run() {
+  env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL \
+      -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL \
+      GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null \
+      HOME=/nonexistent bash "$SCRIPT" "$@" >/dev/null 2>&1
+}
+
+fresh rb-vierge && fail_run
+[ ! -d design ] && ok "rollback : design/ supprimé" || ko "design/ subsiste"
+[ ! -d docs ]   && ok "rollback : docs/ supprimé"   || ko "docs/ subsiste"
+[ ! -d .claude ]&& ok "rollback : .claude/ supprimé"|| ko ".claude/ subsiste"
+[ ! -d .git ]   && ok "rollback : .git supprimé"    || ko ".git subsiste"
+[ ! -f .gitignore ] && ok "rollback : .gitignore supprimé" || ko ".gitignore subsiste"
+
+fresh rb-pre-gitignore && printf 'node_modules/\n.claude/\n' > .gitignore
+before=$(cat .gitignore); fail_run
+check "rollback : .gitignore restauré à l'identique" "$(cat .gitignore)" "$before"
+
+fresh rb-pre-docs && mkdir -p docs && echo "garder" > docs/perso.md
+fail_run
+[ -f docs/perso.md ] && ok "rollback : docs/ préexistant intact" || ko "docs/ préexistant détruit"
+[ ! -d docs/adr ] && ok "rollback : docs/adr/ nettoyé" || ko "docs/adr/ subsiste"
+
+fresh rb-nodocs && fail_run --no-docs
+[ ! -d design ] && ok "rollback --no-docs : cohérent" || ko "rollback --no-docs incomplet"
+
+echo ""
+echo "════════════════════════════════════════════════════════"
+echo " 7. CARACTÈRES SPÉCIAUX DANS LE NOM DU PROJET"
+echo "════════════════════════════════════════════════════════"
+
+fresh "mon projet espace" && bash "$SCRIPT" >/dev/null 2>&1
+grep -q "mon projet espace" docs/README.md && ok "nom avec espaces" || ko "nom avec espaces cassé"
+
+fresh "projet-accentué-é" && bash "$SCRIPT" >/dev/null 2>&1
+grep -q "projet-accentué-é" docs/README.md && ok "nom avec accents" || ko "nom avec accents cassé"
+
+fresh "projet'apostrophe" && bash "$SCRIPT" >/dev/null 2>&1
+[ -f docs/README.md ] && ok "nom avec apostrophe" || ko "nom avec apostrophe cassé"
+
+echo ""
+echo "════════════════════════════════════════════════════════"
+echo " 8. CONTENU GÉNÉRÉ"
+echo "════════════════════════════════════════════════════════"
+
+fresh contenu && bash "$SCRIPT" >/dev/null 2>&1
+check "docs/ : 6 fichiers" "$(find docs -type f | wc -l)" "6"
+[ -d brief ] && ok "brief/ créé" || ko "brief/ manquant"
+[ -f brief/README.md ] && ok "brief/README.md créé" || ko "brief/README.md manquant"
+grep -q "^## 1. Fiabilité" docs/architecture.md && ok "5 piliers : présents" || ko "piliers manquants"
+check "5 piliers exactement" "$(grep -c '^## [0-9]\.' docs/architecture.md)" "5"
+check "OWASP : 10 lignes de tableau" "$(grep -c '^| A[0-9]' docs/security/owasp.md)" "10"
+grep -q "Keep a Changelog" CHANGELOG.md && ok "CHANGELOG.md : format Keep a Changelog" || ko "CHANGELOG.md : format absent"
+grep -q "\[Non publié\]" CHANGELOG.md && ok "CHANGELOG.md : section Non publié" || ko "CHANGELOG.md : section manquante"
+grep -q "0001-utiliser-les-adr.md" docs/adr/README.md && ok "index ADR : lien vers 0001" || ko "index ADR incomplet"
+grep -q "$(date +%Y-%m-%d)" docs/architecture.md && ok "date du jour injectée" || ko "date absente"
+grep -q "NNNN - Titre" docs/adr/0000-template.md && ok "template ADR non substitué" || ko "template ADR altéré"
+! grep -qE 'npm|bun|yarn|tailwind|src/' docs/*.md design/*.md && ok "aucune techno codée en dur" || ko "techno codée en dur"
+printf '%s' "$(cat .gitattributes)" | grep -q 'eol=lf' && ok ".gitattributes : eol=lf" || ko ".gitattributes incorrect"
+! grep -rlP '\r' docs design 2>/dev/null | grep -q . && ok "fichiers générés en LF" || ko "CRLF détecté"
+
+echo ""
+echo "════════════════════════════════════════════════════════"
+echo " 9. GIT"
+echo "════════════════════════════════════════════════════════"
+
+fresh git-commit && bash "$SCRIPT" >/dev/null 2>&1
+check "commit initial : 11 fichiers" "$(git ls-files | wc -l)" "11"
+git ls-files | grep -q '.claude/settings.json' && ok "settings.json commité" || ko "settings.json non commité"
+git ls-files | grep -qx 'CHANGELOG.md' && ok "CHANGELOG.md commité" || ko "CHANGELOG.md non commité"
+echo '{}' > .claude/settings.local.json
+git check-ignore -q .claude/settings.local.json && ok "settings.local.json ignoré" || ko "settings.local.json suivi (mauvais)"
+mkdir -p design/maquettes && echo "<html>" > design/maquettes/ecran.html
+git check-ignore -q design/maquettes/ecran.html && ko "maquettes ignorées (mauvais)" || ok "maquettes suivies par git"
+git check-ignore -q .claude/settings.json && ko ".claude/settings.json ignoré (mauvais)" || ok ".claude/settings.json non ignoré"
+echo "cahier des charges" > brief/specs.md
+git check-ignore -q brief/specs.md && ok "brief/ ignoré par git" || ko "brief/ suivi (mauvais)"
+git ls-files | grep -q 'brief/' && ko "brief/ présent dans le commit" || ok "brief/ absent du commit"
+[ -f brief/README.md ] && ok "brief/README.md sur le disque malgré l'ignore" || ko "brief/README.md absent"
+
+# git add ciblé : les fichiers étrangers ne doivent pas entrer dans le commit
+fresh git-etrangers
+echo "TOKEN=secret" > .env; echo "brouillon" > notes.txt
+mkdir -p src && echo "x" > src/vieux.js
+bash "$SCRIPT" >/dev/null 2>&1
+git ls-files | grep -qE '\.env|notes\.txt|vieux\.js' && ko "fichier étranger commité" || ok "aucun fichier étranger commité"
+check "commit ciblé : 11 fichiers" "$(git ls-files | wc -l)" "11"
+
+fresh git-gitignore-pre && printf 'node_modules/\n' > .gitignore
+bash "$SCRIPT" >/dev/null 2>&1
+git ls-files | grep -qx '.gitignore' && ok ".gitignore préexistant modifié : commité" || ko ".gitignore absent du commit"
+
+fresh git-rien-de-neuf && bash "$SCRIPT" >/dev/null 2>&1 && rm -rf .git
+out=$(bash "$SCRIPT" 2>&1); rc=$?
+check "tout préexiste, dépôt absent : pas d'échec" "$rc" "0"
+echo "$out" | grep -q "rien de neuf" && ok "message explicite si rien à commiter" || ko "message manquant"
+
+echo ""
+echo "════════════════════════════════════════════════════════"
+printf " RÉSULTAT : %d réussis, %d échoués\n" "$PASS" "$FAIL"
+echo "════════════════════════════════════════════════════════"
+cd /; rm -rf "$BASE"
+[ "$FAIL" -eq 0 ]
