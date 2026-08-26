@@ -187,6 +187,18 @@ else
   echo "   ./design/contexte.md - déjà présent, conservé"
 fi
 
+# ----------------------------------------------------------------------------
+# design/maquettes/.gitkeep - fait exister le dossier dans le dépôt
+# Git ne versionne pas les dossiers vides : sans ce fichier, design/maquettes/
+# est absent du commit initial et n'existe pas après un clone, alors que le
+# message de fin annonce un dossier commité.
+# ----------------------------------------------------------------------------
+if [ ! -f ./design/maquettes/.gitkeep ]; then
+  : > ./design/maquettes/.gitkeep
+  CREATED_FILES+=("./design/maquettes/.gitkeep")
+  echo "   ./design/maquettes/.gitkeep - créé"
+fi
+
 # ============================================================================
 # docs/ - les trois outils de cadrage
 #
