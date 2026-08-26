@@ -9,7 +9,7 @@ Dans un nouveau projet :
 ```bash
 init-project                    # projet web (défaut)
 init-project --mobile           # checklist OWASP Mobile Top 10
-init-project --no-docs          # sans docs/ (design pur, POC jetable)
+init-project --no-docs          # sans docs/ ni CHANGELOG.md (design pur, POC jetable)
 init-project --mobile --no-docs # les deux
 ```
 
@@ -27,7 +27,7 @@ Crée la structure à la racine du projet :
 
 ```
 design/
-├── maquettes/          - maquettes HTML Alexis
+├── maquettes/          - maquettes HTML Alexis (.gitkeep pour survivre au clone)
 └── contexte.md         - design system du projet (couleurs, typo, spacing…)
 docs/
 ├── README.md           - index : quel fichier ouvrir et quand
@@ -133,7 +133,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh
 
-# 3. Suite de tests - 73 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 74 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert
