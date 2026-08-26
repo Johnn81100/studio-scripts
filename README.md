@@ -98,6 +98,21 @@ Les règles de maintenance de la doc vivent dans `~/.claude/CLAUDE.md`, conditio
 
 **Sécurisé** - refuse de s'exécuter depuis `~` ou `/`.
 
+## Prérequis
+
+| Outil | Rôle | Sans lui |
+|---|---|---|
+| `bash` 3.2+ | Exécute le script | Rien ne tourne |
+| `git` | Dépôt et commit initial | La structure est créée, l'init git est ignorée avec un message |
+| `shellcheck` | Linter, étape 2 des vérifications | Le test correspondant est sauté, la suite reste verte |
+
+`shellcheck` n'est utile que pour modifier le script, pas pour l'utiliser :
+
+```bash
+winget install koalaman.shellcheck   # Windows
+brew install shellcheck              # macOS
+```
+
 ## Installation
 
 Dans `~/.bashrc` :
@@ -133,7 +148,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh
 
-# 3. Suite de tests - 75 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 76 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert
@@ -141,7 +156,7 @@ git add init-project.sh
 git commit -m "..."
 ```
 
-Si `shellcheck` n'est pas installé : `winget install koalaman.shellcheck` (Windows) ou `brew install shellcheck` (macOS).
+Si un outil manque, voir [Prérequis](#prérequis).
 
 La suite de tests se termine par un décompte et sort en code 1 si un cas échoue - utilisable tel quel dans un hook ou une CI.
 
