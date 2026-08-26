@@ -44,9 +44,18 @@ remove_gitignore_entry() {
 # ----------------------------------------------------------------------------
 # rollback - remet le projet dans son état initial
 #
+# Arguments (fournis par le trap) : $1 = ligne fautive, $2 = commande fautive.
+# Sans eux, un échec dont la commande ne dit rien sur stderr ne laisserait
+# aucune trace de sa cause - or le rollback efface tout derrière lui, donc ce
+# message est la seule chose qui subsiste.
+#
 # Ordre important : les entrées .gitignore d'abord (tant que le fichier
 # existe encore), puis les fichiers, puis les dossiers en ordre inverse de
-# création (les enfants avant les parents), puis .git en dernier.
+# création, puis .git en dernier.
+#
+# Cet ordre inverse fait sortir les parents avant leurs enfants (./design est
+# empilé après ./design/maquettes). Sans conséquence : rm -rf sur le parent
+# emporte l'enfant, et un dossier préexistant n'entre jamais dans la liste.
 #
 # ${arr[@]+"${arr[@]}"} plutôt que "${arr[@]}" : sous bash < 4.4 (macOS
 # système, resté en 3.2 pour des raisons de licence), itérer un tableau
@@ -55,7 +64,8 @@ remove_gitignore_entry() {
 # ----------------------------------------------------------------------------
 rollback() {
   echo ""
-  echo "❌ Erreur - rollback en cours..."
+  echo "❌ Échec ligne ${1:-?} : ${2:-commande inconnue}"
+  echo "   rollback en cours..."
 
   for entry in ${ADDED_GITIGNORE_ENTRIES[@]+"${ADDED_GITIGNORE_ENTRIES[@]}"}; do
     remove_gitignore_entry "$entry"
@@ -78,7 +88,7 @@ rollback() {
   exit 1
 }
 
-trap rollback ERR
+trap 'rollback $LINENO "$BASH_COMMAND"' ERR
 
 # ----------------------------------------------------------------------------
 # Options
