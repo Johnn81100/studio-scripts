@@ -37,7 +37,8 @@ else
   echo "  – shellcheck non installé, test sauté"
 fi
 grep -q 'set -Eeuo pipefail' "$SCRIPT" && ok "set -Eeuo pipefail présent" || ko "flags set manquants"
-grep -q 'trap rollback ERR' "$SCRIPT" && ok "trap ERR déclaré" || ko "trap ERR absent"
+grep -qE '^trap .*rollback.*ERR' "$SCRIPT" && ok "trap ERR déclaré" || ko "trap ERR absent"
+grep -qF 'rollback $LINENO "$BASH_COMMAND"' "$SCRIPT" && ok "trap ERR transmet ligne et commande" || ko "trap ERR sans diagnostic de cause"
 
 echo ""
 echo "════════════════════════════════════════════════════════"
