@@ -57,6 +57,50 @@ grep -qF 'rollback $LINENO "$BASH_COMMAND"' "$SCRIPT" && ok "trap ERR transmet l
 
 echo ""
 echo "════════════════════════════════════════════════════════"
+echo " 1bis. MODÈLES ET RÉSOLUTION DE CHEMIN"
+echo "════════════════════════════════════════════════════════"
+
+SCRIPT_ABS=$(cd -P "$(dirname "$SCRIPT")" && pwd)/$(basename "$SCRIPT")
+[ -d "$(dirname "$SCRIPT_ABS")/templates" ] && ok "templates/ présent à côté du script" || ko "templates/ manquant"
+
+# Chemin du modèle = chemin généré. C'est ce qui rend l'arborescence lisible
+# sans table de correspondance : templates/docs/architecture.md produit
+# docs/architecture.md. Les fragments owasp-*.md sont l'exception assumée,
+# assemblés en un seul fichier, mais rangés là où ce fichier atterrit.
+TPL_DIR="$(dirname "$SCRIPT_ABS")/templates"
+manquants=0; decales=0
+while read -r tpl dst; do
+  [ -f "$TPL_DIR/$tpl" ] || manquants=$((manquants+1))
+  [ "$tpl" = "${dst#./}" ] || decales=$((decales+1))
+done < <(grep -oE 'rendre "\$TEMPLATES/[^"]+" \.[^ ]+' "$SCRIPT_ABS" \
+         | sed 's|rendre "$TEMPLATES/||; s|" | |')
+check "chaque appel rendre a son modèle" "$manquants" "0"
+check "chemin du modèle = chemin généré" "$decales" "0"
+
+# Le script copié seul doit refuser de tourner, et ne rien créer : sans ce
+# garde-fou l'absence de modèles se solderait par un rollback en cours de
+# route, pour une erreur d'installation et non d'exécution.
+fresh tpl-absents
+cp "$SCRIPT_ABS" ./copie-seule.sh
+out=$(bash ./copie-seule.sh 2>&1); rc=$?
+check "modèles absents : code retour 1" "$rc" "1"
+echo "$out" | grep -q "Modèles introuvables" && ok "modèles absents : message explicite" || ko "message absent"
+[ ! -d design ] && ok "modèles absents : rien créé" || ko "des fichiers ont été créés"
+
+# Appel via un lien symbolique : BASH_SOURCE donne le chemin du lien, pas la
+# cible. Sans la boucle de résolution, templates/ serait cherché à côté du
+# lien. Sauté là où le système ne crée pas de vrai lien (Windows sans droits).
+fresh tpl-symlink
+mkdir -p bin
+if ln -s "$SCRIPT_ABS" bin/lien 2>/dev/null && [ -L bin/lien ]; then
+  bash bin/lien >/dev/null 2>&1
+  [ -f design/contexte.md ] && ok "appel par symlink : modèles résolus" || ko "symlink : modèles introuvables"
+else
+  echo "  – liens symboliques indisponibles, test sauté"
+fi
+
+echo ""
+echo "════════════════════════════════════════════════════════"
 echo " 2. OPTIONS"
 echo "════════════════════════════════════════════════════════"
 
@@ -206,6 +250,13 @@ grep -q "projet-accentué-é" docs/README.md && ok "nom avec accents" || ko "nom
 
 fresh "projet'apostrophe" && bash "$SCRIPT" >/dev/null 2>&1
 [ -f docs/README.md ] && ok "nom avec apostrophe" || ko "nom avec apostrophe cassé"
+
+# L'esperluette est le cas qui distingue une substitution littérale d'un
+# gsub awk : dans un remplacement, & désigne le motif trouvé. Un rendu
+# naïf produirait « client {{PROJET}} co ».
+fresh "client & co" && bash "$SCRIPT" >/dev/null 2>&1
+head -1 design/contexte.md | grep -qxF '# Contexte Design - client & co' \
+  && ok "nom avec esperluette : substitution littérale" || ko "esperluette : substitution corrompue"
 
 echo ""
 echo "════════════════════════════════════════════════════════"
