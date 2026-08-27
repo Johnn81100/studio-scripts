@@ -487,6 +487,48 @@ check "rollback : owasp.md préexistant restauré à l'identique" "$(cat docs/se
 
 echo ""
 echo "════════════════════════════════════════════════════════"
+echo " 12. CHANGELOG DU DÉPÔT"
+echo "════════════════════════════════════════════════════════"
+
+CHG="$(dirname "$SCRIPT_ABS")/changelog.sh"
+[ -f "$CHG" ] && ok "changelog.sh présent" || ko "changelog.sh manquant"
+bash -n "$CHG" 2>/dev/null && ok "changelog.sh : syntaxe valide" || ko "changelog.sh : syntaxe"
+grep -qE '^[^#]*\bsed\b' "$CHG" && ko "changelog.sh appelle sed" || ok "changelog.sh sans sed"
+
+# Dépôt jouet : les commits doivent toucher de vrais fichiers. Le générateur
+# écarte par pathspec les commits qui ne modifient que CHANGELOG.md, ce qui
+# écarte aussi les commits vides.
+fresh chg-generation
+git init -q .
+ecrire_et_commiter() { echo "$2" > "$2.txt"; git add "$2.txt" 2>/dev/null; git commit -qm "$1" 2>/dev/null; }
+ecrire_et_commiter "feat: une nouveauté visible"  a
+ecrire_et_commiter "fix: une correction utile"    b
+ecrire_et_commiter "chore(outils): tâche interne" c
+bash "$CHG" >/dev/null 2>&1
+
+grep -qx '### Ajouté' CHANGELOG.md && ok "génération : rubrique Ajouté" || ko "rubrique Ajouté absente"
+grep -qx '### Corrigé' CHANGELOG.md && ok "génération : rubrique Corrigé" || ko "rubrique Corrigé absente"
+grep -qxF -- '- une nouveauté visible' CHANGELOG.md && ok "génération : préfixe feat retiré" || ko "préfixe non retiré"
+grep -qxF -- '- tâche interne' CHANGELOG.md && ok "génération : portée entre parenthèses reconnue" || ko "chore(outils) non reconnu"
+grep -q 'Non publié' CHANGELOG.md && ok "génération : section Non publié sans tag" || ko "section Non publié absente"
+
+# Idempotence : régénérer ne doit rien changer, sinon la vérification CI
+# échouerait à chaque passage.
+avant_chg=$(cat CHANGELOG.md); bash "$CHG" >/dev/null 2>&1
+check "génération idempotente" "$(cat CHANGELOG.md)" "$avant_chg"
+
+bash "$CHG" --verifier >/dev/null 2>&1 && ok "vérification : à jour reconnu" || ko "à jour non reconnu"
+echo "- entrée ajoutée à la main" >> CHANGELOG.md
+bash "$CHG" --verifier >/dev/null 2>&1 && ko "dérive non détectée" || ok "vérification : dérive détectée"
+
+# Un commit qui ne touche que CHANGELOG.md ne doit pas s'ajouter lui-même,
+# sans quoi le fichier serait périmé au moment même où on le commite.
+bash "$CHG" >/dev/null 2>&1
+git add CHANGELOG.md 2>/dev/null && git commit -qm "docs: régénérer le CHANGELOG" 2>/dev/null
+bash "$CHG" --verifier >/dev/null 2>&1 && ok "commit changelog-only exclu de lui-même" || ko "le commit du changelog se référence"
+
+echo ""
+echo "════════════════════════════════════════════════════════"
 printf " RÉSULTAT : %d réussis, %d échoués\n" "$PASS" "$FAIL"
 echo "════════════════════════════════════════════════════════"
 cd /; rm -rf "$BASE"

@@ -48,3 +48,16 @@ jobs:
       - uses: actions/checkout@v5
       - run: shellcheck --version
       - run: shellcheck init-project.sh
+
+  changelog:
+    name: changelog
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Le générateur lit les tags et tout l'historique. Par défaut
+          # checkout ne récupère qu'un commit et aucun tag : la comparaison
+          # échouerait systématiquement.
+          fetch-depth: 0
+      - name: CHANGELOG.md à jour avec l'historique
+        run: bash changelog.sh --verifier
