@@ -4,6 +4,57 @@
 
 Scripts de démarrage de projet - structure design, documentation de cadrage, Claude Code, git.
 
+**Tu veux t'en servir** → [Prérequis](#prérequis) · [Installation](#installation) · [Usage](#usage)
+
+**Tu veux le modifier** → [Les modèles](#les-modèles) · [Après avoir modifié le script](#après-avoir-modifié-le-script)
+
+**Tu veux comprendre un choix** → [Garanties](#garanties) · [Ce qu'il ne fait pas](#ce-que-le-script-ne-fait-pas) · [En cas d'échec](#en-cas-déchec)
+
+## Prérequis
+
+| Outil | Rôle | Sans lui |
+|---|---|---|
+| `bash` 3.2+ | Exécute le script | Rien ne tourne |
+| `git` | Dépôt et commit initial | La structure est créée, l'init git est ignorée avec un message |
+| `shellcheck` | Linter, étape 2 des vérifications | Le test correspondant est sauté, la suite reste verte |
+
+`shellcheck` n'est utile que pour modifier le script, pas pour l'utiliser :
+
+```bash
+winget install koalaman.shellcheck   # Windows
+brew install shellcheck              # macOS
+```
+
+## Installation
+
+Dans `~/.bashrc` :
+
+```bash
+alias init-project="bash ~/Studio/studio-scripts/init-project.sh"
+```
+
+Puis :
+
+```bash
+source ~/.bashrc
+```
+
+L'alias pointe directement sur le dépôt : une modification du script est prise en compte immédiatement, il n'y a pas de copie à synchroniser.
+
+Un alias n'existe que dans un shell bash interactif. Depuis un script, depuis PowerShell ou depuis un outil qui lance une commande non interactive, appeler le chemin complet :
+
+```bash
+bash ~/Studio/studio-scripts/init-project.sh
+```
+
+Un lien symbolique fonctionne aussi, si tu préfères `~/bin` au `.bashrc` :
+
+```bash
+ln -s ~/Studio/studio-scripts/init-project.sh ~/bin/init-project
+```
+
+Le script suit les liens jusqu'à sa vraie position avant de chercher ses modèles, et reste disponible hors shell interactif.
+
 ## Usage
 
 Dans un nouveau projet :
@@ -149,6 +200,47 @@ La seconde repose sur une comparaison d'égalité stricte, sans motif ni joker :
 
 Avant toute modification d'un `owasp.md` préexistant, une copie est prise : un échec le restaure à l'octet près.
 
+## En cas d'échec
+
+Le script est transactionnel : il n'existe pas d'état intermédiaire. Soit tout est créé, soit rien ne l'est.
+
+```
+❌ Échec ligne 525 : grep -q "motif-absent" ./CHANGELOG.md
+   rollback en cours...
+   supprimé : ./design/contexte.md
+   supprimé : ./design/maquettes/.gitkeep
+↩️  Projet dans l'état initial.
+```
+
+La première ligne nomme la ligne et la commande fautives. Sans elle, une commande qui échoue sans rien écrire sur `stderr` - un `grep -q` qui ne trouve pas son motif, par exemple - ne laisserait aucune trace de sa cause, alors même que le rollback vient de tout effacer.
+
+Ce qui suit liste ce qui a été défait, dans l'ordre. Le dossier revient à son état d'avant : rien à nettoyer à la main, tu peux corriger et relancer directement.
+
+Ce qui existait avant le lancement n'est jamais touché - un `design/` ou un `docs/` préexistant, tes brouillons, ton `.gitignore`. Seul ce que le script a lui-même créé est retiré.
+
+Le code de sortie est `1`, exploitable dans un script appelant.
+
+## Garanties
+
+**Idempotent** - relancer le script ne modifie aucun fichier existant. Les entrées `.gitignore` et `.gitattributes` sont comparées en ligne entière et en littéral (`grep -qxF`), donc pas de doublon ni de faux positif sur une sous-chaîne.
+
+Une seule exception, assumée : `docs/security/owasp.md` **s'enrichit** au lieu d'être figé. L'idempotence y porte sur la section et non sur le fichier - relancer avec un autre référentiel ajoute la checklist manquante, relancer avec le même ne fait rien. Aucune ligne existante n'est lue ni réécrite.
+
+**Atomique** - toute erreur déclenche un rollback : fichiers créés supprimés, dossiers retirés dans l'ordre inverse de création, entrées `.gitignore` et `.gitattributes` retirées, fichiers préexistants enrichis restaurés depuis une copie prise avant modification, `.git/` supprimé s'il a été initialisé par le script. Un `design/` ou un `docs/` préexistant n'est jamais touché.
+
+**Robuste** - `set -Eeuo pipefail`. Le `E` (errtrace) propage le trap `ERR` aux fonctions et sous-shells : sans lui, une erreur dans une fonction sortirait sans déclencher le rollback.
+
+**Portable** - aucun appel à `sed`, donc aucune détection d'OS : son option `-i` exige un argument sur BSD (macOS) et n'en accepte pas sur GNU. Les réécritures de fichier passent par `awk` puis `mv`. Un test statique de la suite refuse toute réintroduction de `sed`. Fonctionne tel quel sur macOS, Linux et Windows (Git Bash).
+
+**Sécurisé** - refuse de s'exécuter depuis `~` ou `/`.
+
+## Ce que le script ne fait pas
+
+- **Aucun remote, aucun push.** Le commit initial reste local. Créer le dépôt distant et le lier est une décision qui t'appartient.
+- **Aucune stack.** Ni `npm init`, ni framework, ni gestionnaire de paquets : le script ne présume pas de la techno. Il pose la structure de cadrage, tu poses le code.
+- **Aucun `CLAUDE.md`** - voir [Pas de CLAUDE.md](#pas-de-claudemd).
+- **Aucun `git add` sur un dépôt existant.** Les fichiers sont créés sur le disque, l'index n'est pas touché : c'est à toi de relire puis d'ajouter.
+
 ## Les modèles
 
 Le contenu généré vit dans `templates/`, à côté du script. Une seule règle à retenir :
@@ -185,92 +277,6 @@ Il lit ses modèles à côté de lui. Un `init-project.sh` copié seul refuse de
 L'appel par lien symbolique fonctionne : le script suit les liens jusqu'à sa vraie position avant de chercher `templates/`.
 
 > `templates/.github/workflows/` n'est pas exécuté par GitHub Actions : seul le `.github/workflows/` **à la racine** du dépôt l'est.
-
-## Ce que le script ne fait pas
-
-- **Aucun remote, aucun push.** Le commit initial reste local. Créer le dépôt distant et le lier est une décision qui t'appartient.
-- **Aucune stack.** Ni `npm init`, ni framework, ni gestionnaire de paquets : le script ne présume pas de la techno. Il pose la structure de cadrage, tu poses le code.
-- **Aucun `CLAUDE.md`** - voir [Pas de CLAUDE.md](#pas-de-claudemd).
-- **Aucun `git add` sur un dépôt existant.** Les fichiers sont créés sur le disque, l'index n'est pas touché : c'est à toi de relire puis d'ajouter.
-
-## Garanties
-
-**Idempotent** - relancer le script ne modifie aucun fichier existant. Les entrées `.gitignore` et `.gitattributes` sont comparées en ligne entière et en littéral (`grep -qxF`), donc pas de doublon ni de faux positif sur une sous-chaîne.
-
-Une seule exception, assumée : `docs/security/owasp.md` **s'enrichit** au lieu d'être figé. L'idempotence y porte sur la section et non sur le fichier - relancer avec un autre référentiel ajoute la checklist manquante, relancer avec le même ne fait rien. Aucune ligne existante n'est lue ni réécrite.
-
-**Atomique** - toute erreur déclenche un rollback : fichiers créés supprimés, dossiers retirés dans l'ordre inverse de création, entrées `.gitignore` et `.gitattributes` retirées, fichiers préexistants enrichis restaurés depuis une copie prise avant modification, `.git/` supprimé s'il a été initialisé par le script. Un `design/` ou un `docs/` préexistant n'est jamais touché.
-
-**Robuste** - `set -Eeuo pipefail`. Le `E` (errtrace) propage le trap `ERR` aux fonctions et sous-shells : sans lui, une erreur dans une fonction sortirait sans déclencher le rollback.
-
-**Portable** - aucun appel à `sed`, donc aucune détection d'OS : son option `-i` exige un argument sur BSD (macOS) et n'en accepte pas sur GNU. Les réécritures de fichier passent par `awk` puis `mv`. Un test statique de la suite refuse toute réintroduction de `sed`. Fonctionne tel quel sur macOS, Linux et Windows (Git Bash).
-
-**Sécurisé** - refuse de s'exécuter depuis `~` ou `/`.
-
-## En cas d'échec
-
-Le script est transactionnel : il n'existe pas d'état intermédiaire. Soit tout est créé, soit rien ne l'est.
-
-```
-❌ Échec ligne 525 : grep -q "motif-absent" ./CHANGELOG.md
-   rollback en cours...
-   supprimé : ./design/contexte.md
-   supprimé : ./design/maquettes/.gitkeep
-↩️  Projet dans l'état initial.
-```
-
-La première ligne nomme la ligne et la commande fautives. Sans elle, une commande qui échoue sans rien écrire sur `stderr` - un `grep -q` qui ne trouve pas son motif, par exemple - ne laisserait aucune trace de sa cause, alors même que le rollback vient de tout effacer.
-
-Ce qui suit liste ce qui a été défait, dans l'ordre. Le dossier revient à son état d'avant : rien à nettoyer à la main, tu peux corriger et relancer directement.
-
-Ce qui existait avant le lancement n'est jamais touché - un `design/` ou un `docs/` préexistant, tes brouillons, ton `.gitignore`. Seul ce que le script a lui-même créé est retiré.
-
-Le code de sortie est `1`, exploitable dans un script appelant.
-
-## Prérequis
-
-| Outil | Rôle | Sans lui |
-|---|---|---|
-| `bash` 3.2+ | Exécute le script | Rien ne tourne |
-| `git` | Dépôt et commit initial | La structure est créée, l'init git est ignorée avec un message |
-| `shellcheck` | Linter, étape 2 des vérifications | Le test correspondant est sauté, la suite reste verte |
-
-`shellcheck` n'est utile que pour modifier le script, pas pour l'utiliser :
-
-```bash
-winget install koalaman.shellcheck   # Windows
-brew install shellcheck              # macOS
-```
-
-## Installation
-
-Dans `~/.bashrc` :
-
-```bash
-alias init-project="bash ~/Studio/studio-scripts/init-project.sh"
-```
-
-Puis :
-
-```bash
-source ~/.bashrc
-```
-
-L'alias pointe directement sur le dépôt : une modification du script est prise en compte immédiatement, il n'y a pas de copie à synchroniser.
-
-Un alias n'existe que dans un shell bash interactif. Depuis un script, depuis PowerShell ou depuis un outil qui lance une commande non interactive, appeler le chemin complet :
-
-```bash
-bash ~/Studio/studio-scripts/init-project.sh
-```
-
-Un lien symbolique fonctionne aussi, si tu préfères `~/bin` au `.bashrc` :
-
-```bash
-ln -s ~/Studio/studio-scripts/init-project.sh ~/bin/init-project
-```
-
-Le script suit les liens jusqu'à sa vraie position avant de chercher ses modèles, et reste disponible hors shell interactif.
 
 ## Après avoir modifié le script
 
