@@ -7,10 +7,16 @@ Scripts de démarrage de projet - structure design, documentation de cadrage, Cl
 Dans un nouveau projet :
 
 ```bash
-init-project                    # projet web (défaut)
+init-project                    # projet web (défaut), forge GitHub
 init-project --mobile           # checklist OWASP Mobile Top 10
+init-project --gitlab           # config CI GitLab au lieu de GitHub
 init-project --no-docs          # sans docs/ ni CHANGELOG.md (design pur, POC jetable)
 ```
+
+Les checklists OWASP **s'accumulent** : `init-project` puis `init-project --mobile`
+donne les deux référentiels dans un seul `docs/security/owasp.md`, dans n'importe
+quel ordre et sans doublon. C'est le cas d'un monorepo qui embarque du web et du
+mobile. Voir [OWASP : une section par référentiel](#owasp--une-section-par-référentiel).
 
 Sans installation :
 
@@ -36,16 +42,21 @@ docs/
     ├── README.md       - index des décisions
     ├── 0000-template.md
     └── 0001-utiliser-les-adr.md
+.ci/
+└── check-changelog.sh  - vérifie qu'une entrée CHANGELOG accompagne la PR/MR
+.github/                - avec --gitlab : .gitlab/ + .gitlab-ci.yml à la racine
+├── pull_request_template.md
+└── workflows/changelog.yml
 .claude/                - config, skills et agents Claude Code
 brief/                  - documents fournis par le client (ignorés par git)
 CHANGELOG.md            - historique des versions, format Keep a Changelog
-.gitattributes          - fins de ligne LF
+.gitattributes          - fins de ligne LF + fusion par empilement du CHANGELOG
 .gitignore
 ```
 
 **Commité :** tout, sauf ce qui suit.
 
-**Ignoré par git :** `brief/` (documents client) et `.claude/settings.local.json` (permissions personnelles, écrit automatiquement par Claude Code).
+**Ignoré par git :** `brief/` (documents client), `.claude/settings.local.json` (permissions personnelles, écrit automatiquement par Claude Code) et `.graft/` (cache d'index de [Graft](https://github.com/amaar-mc/graft), reconstructible et propre à chaque machine).
 
 Les maquettes sont versionnées : produites par un LLM, elles ne sont pas reproductibles à l'identique - ce sont des sources, pas des artefacts.
 
@@ -79,11 +90,62 @@ Les règles de maintenance de la doc vivent dans `~/.claude/CLAUDE.md`, conditio
 | Fichier | Déclencheur |
 |---|---|
 | `architecture.md` | Jour zéro, si possible avec le client. Relu en fin de phase. |
-| `security/owasp.md` | À chaque feature touchant auth, données ou entrées non fiables. Reste vide au démarrage, c'est normal. |
+| `security/owasp.md` | À chaque feature touchant auth, données ou entrées non fiables. Reste vide au démarrage, c'est normal. Un référentiel par section : web, mobile, ou les deux. |
 | `adr/` | Au moment où on tranche une décision structurante. |
 | `CHANGELOG.md` | À chaque PR, avant validation. À la racine, pas dans `docs/` - convention Keep a Changelog, GitHub/GitLab l'affichent automatiquement à cet emplacement. |
 
 > ⚠️ Sur un repo existant, `.gitattributes` est créé sur le disque mais pas commité automatiquement. Normaliser les fins de ligne sur un repo existant est une décision d'équipe - faire `git add --renormalize .` manuellement quand tout le monde est synced.
+
+### La protection du CHANGELOG
+
+Le CHANGELOG est écrit à la main : c'est un livrable relu par un humain - jury, client - pas un journal de commits. Rien ne le génère, donc rien ne garantit qu'il soit à jour. Trois fichiers s'en chargent :
+
+| Fichier | Rôle |
+|---|---|
+| `.ci/check-changelog.sh` | La vérification elle-même. Commune aux deux forges, et lançable en local avant de pousser : `bash .ci/check-changelog.sh main` |
+| Template de PR / MR | Rappelle la checklist au moment où la demande est ouverte |
+| Job CI | Fait échouer la vérification si aucune entrée n'accompagne le diff |
+
+Seul le job CI dépend de la forge - GitHub et GitLab ne lisent pas le même fichier et n'exposent pas les mêmes variables. D'où `--gitlab`.
+
+| | GitHub (défaut) | GitLab (`--gitlab`) |
+|---|---|---|
+| Template | `.github/pull_request_template.md` | `.gitlab/merge_request_templates/Default.md` |
+| Job CI | `.github/workflows/changelog.yml` | `.gitlab-ci.yml` |
+| Base du diff | `origin/$BASE_REF` | `$CI_MERGE_REQUEST_DIFF_BASE_SHA` |
+| Historique complet | `fetch-depth: 0` | `GIT_DEPTH: 0` |
+
+Le script commun ramène les deux au même point avec `git merge-base` : GitHub fournit la pointe de la branche cible, qui a pu avancer depuis, GitLab fournit déjà la base de fusion.
+
+> ⚠️ **Un job rouge ne bloque rien par défaut.** Le déclarer *required status check* (GitHub, Settings › Branches) ou cocher *Pipelines must succeed* (GitLab, Settings › Merge requests). Et créer le label `skip-changelog` : sans lui, l'échappatoire prévue pour les PR de typo n'existe pas, et la première envie de contourner se soldera par une désactivation de la règle.
+
+**`CHANGELOG.md merge=union`** est ajouté au `.gitattributes`. Deux branches qui ajoutent chacune leur entrée sous `[Non publié]` écrivent au même endroit : sans ce pilote de fusion, git s'arrête sur un conflit qui n'en est pas un. Le vrai risque n'est pas le temps perdu, c'est qu'à force de résoudre mécaniquement un conflit qu'on sait faux, une entrée finisse par disparaître.
+
+Contrepartie assumée : ce pilote ne conflite jamais. Deux réécritures de la même ligne s'empilent en silence. Sur une liste d'ajouts c'est rare et bénin - d'où la déclaration ciblée sur ce seul fichier, jamais sur du code.
+
+### OWASP : une section par référentiel
+
+Un monorepo a deux surfaces d'attaque : `apps/web` et `apps/backend` relèvent du Top 10 web, `apps/mobile` du Mobile Top 10. Les deux checklists tiennent dans un seul `docs/security/owasp.md` - la règle du `CLAUDE.md` global étant indexée sur ce chemin littéral, la scinder en deux la désactiverait.
+
+D'où une idempotence au niveau de la **section**, et non du fichier :
+
+| Commande | Contexte | Résultat |
+|---|---|---|
+| `init-project` | projet neuf | section Web |
+| `init-project --mobile` | projet neuf | section Mobile seule |
+| `init-project --mobile` | fichier ayant déjà le Web | **ajoute** Mobile, conserve Web |
+| la même, relancée | — | rien |
+
+Le repère est la première colonne du tableau (`| A01 `, `| M1 `) : la seule chose qui ne bouge jamais. Les colonnes « État » et « Où c'est traité » sont celles que tu remplis, et le script ne les lit même pas.
+
+**Fichiers générés par une version antérieure.** Ils portent le référentiel dans leur titre principal, sans `##` au-dessus du tableau. Y ajouter une seconde checklist donnerait un titre qui ment sur le contenu, donc deux retouches ont lieu à ce moment-là :
+
+1. un titre `## Web - …` inséré au-dessus du tableau existant
+2. le titre principal ramené à `# Sécurité - OWASP`, **uniquement s'il est resté au caractère près celui que le script avait écrit**
+
+La seconde repose sur une comparaison d'égalité stricte, sans motif ni joker : la moindre retouche de ta part - un accent, un tiret long, un mot ajouté - et ta version est conservée. C'est la seule ligne existante que le script peut réécrire, et uniquement dans le cas où il n'y a rien de toi à perdre.
+
+Avant toute modification d'un `owasp.md` préexistant, une copie est prise : un échec le restaure à l'octet près.
 
 ## Ce que le script ne fait pas
 
@@ -94,13 +156,15 @@ Les règles de maintenance de la doc vivent dans `~/.claude/CLAUDE.md`, conditio
 
 ## Garanties
 
-**Idempotent** - relancer le script ne modifie aucun fichier existant. Les entrées `.gitignore` sont comparées en ligne entière et en littéral (`grep -qxF`), donc pas de doublon ni de faux positif sur une sous-chaîne.
+**Idempotent** - relancer le script ne modifie aucun fichier existant. Les entrées `.gitignore` et `.gitattributes` sont comparées en ligne entière et en littéral (`grep -qxF`), donc pas de doublon ni de faux positif sur une sous-chaîne.
 
-**Atomique** - toute erreur déclenche un rollback : fichiers créés supprimés, dossiers retirés dans l'ordre inverse de création, entrées `.gitignore` restaurées, `.git/` supprimé s'il a été initialisé par le script. Un `design/` ou un `docs/` préexistant n'est jamais touché.
+Une seule exception, assumée : `docs/security/owasp.md` **s'enrichit** au lieu d'être figé. L'idempotence y porte sur la section et non sur le fichier - relancer avec un autre référentiel ajoute la checklist manquante, relancer avec le même ne fait rien. Aucune ligne existante n'est lue ni réécrite.
+
+**Atomique** - toute erreur déclenche un rollback : fichiers créés supprimés, dossiers retirés dans l'ordre inverse de création, entrées `.gitignore` et `.gitattributes` retirées, fichiers préexistants enrichis restaurés depuis une copie prise avant modification, `.git/` supprimé s'il a été initialisé par le script. Un `design/` ou un `docs/` préexistant n'est jamais touché.
 
 **Robuste** - `set -Eeuo pipefail`. Le `E` (errtrace) propage le trap `ERR` aux fonctions et sous-shells : sans lui, une erreur dans une fonction sortirait sans déclencher le rollback.
 
-**Portable** - aucun appel à `sed`, donc aucune détection d'OS. Fonctionne tel quel sur macOS, Linux et Windows (Git Bash).
+**Portable** - aucun appel à `sed`, donc aucune détection d'OS : son option `-i` exige un argument sur BSD (macOS) et n'en accepte pas sur GNU. Les réécritures de fichier passent par `awk` puis `mv`. Un test statique de la suite refuse toute réintroduction de `sed`. Fonctionne tel quel sur macOS, Linux et Windows (Git Bash).
 
 **Sécurisé** - refuse de s'exécuter depuis `~` ou `/`.
 
@@ -174,7 +238,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh
 
-# 3. Suite de tests - 78 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 131 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert
