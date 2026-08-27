@@ -210,7 +210,7 @@ echo " 9. GIT"
 echo "════════════════════════════════════════════════════════"
 
 fresh git-commit && bash "$SCRIPT" >/dev/null 2>&1
-check "commit initial : 12 fichiers" "$(git ls-files | wc -l)" "12"
+check "commit initial : 15 fichiers" "$(git ls-files | wc -l)" "15"
 git ls-files | grep -qx 'design/maquettes/.gitkeep' && ok "design/maquettes/ commité via .gitkeep" || ko ".gitkeep absent du commit"
 git ls-files | grep -q '.claude/settings.json' && ok "settings.json commité" || ko "settings.json non commité"
 git ls-files | grep -qx 'CHANGELOG.md' && ok "CHANGELOG.md commité" || ko "CHANGELOG.md non commité"
@@ -230,7 +230,7 @@ echo "TOKEN=secret" > .env; echo "brouillon" > notes.txt
 mkdir -p src && echo "x" > src/vieux.js
 bash "$SCRIPT" >/dev/null 2>&1
 git ls-files | grep -qE '\.env|notes\.txt|vieux\.js' && ko "fichier étranger commité" || ok "aucun fichier étranger commité"
-check "commit ciblé : 12 fichiers" "$(git ls-files | wc -l)" "12"
+check "commit ciblé : 15 fichiers" "$(git ls-files | wc -l)" "15"
 
 fresh git-gitignore-pre && printf 'node_modules/\n' > .gitignore
 bash "$SCRIPT" >/dev/null 2>&1
@@ -240,6 +240,77 @@ fresh git-rien-de-neuf && bash "$SCRIPT" >/dev/null 2>&1 && rm -rf .git
 out=$(bash "$SCRIPT" 2>&1); rc=$?
 check "tout préexiste, dépôt absent : pas d'échec" "$rc" "0"
 echo "$out" | grep -q "rien de neuf" && ok "message explicite si rien à commiter" || ko "message manquant"
+
+echo ""
+echo "════════════════════════════════════════════════════════"
+echo " 10. PROTECTION DU CHANGELOG"
+echo "════════════════════════════════════════════════════════"
+
+# --- GitHub, le défaut -------------------------------------------------------
+fresh chg-github && bash "$SCRIPT" >/dev/null 2>&1
+[ -f .ci/check-changelog.sh ] && ok "défaut : .ci/check-changelog.sh créé" || ko ".ci/check-changelog.sh manquant"
+[ -f .github/pull_request_template.md ] && ok "défaut : template PR créé" || ko "template PR manquant"
+[ -f .github/workflows/changelog.yml ] && ok "défaut : workflow créé" || ko "workflow manquant"
+[ ! -d .gitlab ] && ok "défaut : aucun .gitlab/" || ko "défaut : .gitlab/ créé à tort"
+[ ! -f .gitlab-ci.yml ] && ok "défaut : aucun .gitlab-ci.yml" || ko "défaut : .gitlab-ci.yml créé à tort"
+grep -q "fetch-depth: 0" .github/workflows/changelog.yml && ok "workflow : fetch-depth 0" || ko "fetch-depth manquant, base de fusion absente du clone"
+grep -q "skip-changelog" .github/workflows/changelog.yml && ok "workflow : échappatoire skip-changelog" || ko "échappatoire absente"
+grep -qxF 'CHANGELOG.md merge=union' .gitattributes && ok "défaut : merge=union déclaré" || ko "merge=union absent"
+
+# --- GitLab ------------------------------------------------------------------
+fresh chg-gitlab && bash "$SCRIPT" --gitlab >/dev/null 2>&1
+[ -f .ci/check-changelog.sh ] && ok "--gitlab : .ci/check-changelog.sh créé" || ko ".ci/check-changelog.sh manquant"
+[ -f .gitlab/merge_request_templates/Default.md ] && ok "--gitlab : template MR créé" || ko "template MR manquant"
+[ -f .gitlab-ci.yml ] && ok "--gitlab : .gitlab-ci.yml créé" || ko ".gitlab-ci.yml manquant"
+[ ! -d .github ] && ok "--gitlab : aucun .github/" || ko "--gitlab : .github/ créé à tort"
+grep -q "GIT_DEPTH: 0" .gitlab-ci.yml && ok "gitlab-ci : GIT_DEPTH 0" || ko "GIT_DEPTH manquant, clone superficiel"
+grep -q "merge_request_event" .gitlab-ci.yml && ok "gitlab-ci : limité aux MR" || ko "règle merge_request_event absente"
+
+# --- --no-docs : rien à protéger ---------------------------------------------
+fresh chg-nodocs && out=$(bash "$SCRIPT" --no-docs --gitlab 2>&1)
+[ ! -d .ci ] && ok "--no-docs : aucun .ci/" || ko "--no-docs : .ci/ créé quand même"
+[ ! -d .github ] && ok "--no-docs : aucun .github/" || ko "--no-docs : .github/ créé quand même"
+[ ! -d .gitlab ] && ok "--no-docs : aucun .gitlab/" || ko "--no-docs : .gitlab/ créé quand même"
+grep -qxF 'CHANGELOG.md merge=union' .gitattributes && ko "--no-docs : merge=union sur un fichier absent" || ok "--no-docs : aucun merge=union"
+echo "$out" | grep -q -- "--gitlab ignoré" && ok "--gitlab sans docs : signalé" || ko "combinaison ignorée en silence"
+
+# --- check-changelog.sh, en conditions réelles -------------------------------
+# Le script est le seul élément commun aux deux forges : s'il est faux, les
+# deux CI le sont. Testé dans les deux sens plutôt que sur sa seule présence.
+fresh chg-fonctionnel && bash "$SCRIPT" >/dev/null 2>&1
+BR=$(git branch --show-current)
+git checkout -q -b feat/test
+echo "x" > app.js && git add app.js && git commit -qm "feat: sans changelog"
+bash .ci/check-changelog.sh "$BR" >/dev/null 2>&1
+check "check-changelog : échoue sans entrée" "$?" "1"
+printf '\n- Nouvelle entrée\n' >> CHANGELOG.md
+git add CHANGELOG.md && git commit -qm "docs: avec changelog"
+bash .ci/check-changelog.sh "$BR" >/dev/null 2>&1
+check "check-changelog : passe avec entrée" "$?" "0"
+
+# --- merge=union, en conditions réelles --------------------------------------
+# Deux branches issues du même point qui écrivent sous [Non publié] : sans le
+# pilote union, git s'arrête sur un conflit qui n'en est pas un.
+fresh chg-union && bash "$SCRIPT" >/dev/null 2>&1
+BR=$(git branch --show-current)
+git checkout -q -b feat/a
+sed -i 's|^- Structure initiale|- Entrée A\n- Structure initiale|' CHANGELOG.md
+git commit -qam "docs: A"
+git checkout -q "$BR" && git checkout -q -b feat/b
+sed -i 's|^- Structure initiale|- Entrée B\n- Structure initiale|' CHANGELOG.md
+git commit -qam "docs: B"
+git checkout -q "$BR"
+git merge -q --no-edit feat/a >/dev/null 2>&1
+git merge --no-edit feat/b >/dev/null 2>&1
+check "merge=union : fusion sans conflit" "$?" "0"
+[ -z "$(git diff --name-only --diff-filter=U)" ] && ok "merge=union : aucun conflit en suspens" || ko "conflit laissé sur CHANGELOG.md"
+grep -q "Entrée A" CHANGELOG.md && grep -q "Entrée B" CHANGELOG.md && ok "merge=union : les deux entrées conservées" || ko "une entrée perdue à la fusion"
+
+# --- fichiers CI commités ----------------------------------------------------
+fresh chg-commit && bash "$SCRIPT" >/dev/null 2>&1
+git ls-files | grep -qx '.ci/check-changelog.sh' && ok "check-changelog.sh commité" || ko "check-changelog.sh non commité"
+git ls-files | grep -qx '.github/workflows/changelog.yml' && ok "workflow commité" || ko "workflow non commité"
+git ls-files | grep -qx '.gitattributes' && ok ".gitattributes commité" || ko ".gitattributes non commité"
 
 echo ""
 echo "════════════════════════════════════════════════════════"

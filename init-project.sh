@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 # ============================================================================
 # init-project.sh - Structure de base d'un nouveau projet
-# Usage : init-project [--mobile] [--no-docs]   (depuis la racine du projet)
+# Usage : init-project [--mobile] [--no-docs] [--gitlab]  (racine du projet)
 #
 # Crée : design/ (contexte + maquettes), docs/ (piliers, OWASP, ADR),
 #        .claude/, .gitattributes, .gitignore, puis initialise git.
@@ -20,10 +20,11 @@ set -Eeuo pipefail
 CREATED_FILES=()
 CREATED_DIRS=()
 ADDED_GITIGNORE_ENTRIES=()
+ADDED_GITATTRIBUTES_ENTRIES=()
 GIT_INITIALIZED=false
 
 # ----------------------------------------------------------------------------
-# remove_gitignore_entry - retire une ligne du .gitignore
+# remove_entry - retire une ligne d'un fichier de config git
 #
 # Comparaison en ligne entière et en littéral (-x -F) : les points et les
 # slashes du chemin ne sont pas interprétés comme du regex, et une entrée
@@ -32,13 +33,13 @@ GIT_INITIALIZED=false
 # en code 1 quand il n'affiche rien, ce qui ferait échouer le rollback sous
 # `set -e`.
 # ----------------------------------------------------------------------------
-remove_gitignore_entry() {
-  local entry="$1"
-  [ -f ./.gitignore ] || return 0
+remove_entry() {
+  local file="$1" entry="$2"
+  [ -f "$file" ] || return 0
   local tmp
   tmp=$(mktemp)
-  grep -vxF "$entry" ./.gitignore > "$tmp" || true
-  mv "$tmp" ./.gitignore
+  grep -vxF "$entry" "$file" > "$tmp" || true
+  mv "$tmp" "$file"
 }
 
 # ----------------------------------------------------------------------------
@@ -68,8 +69,13 @@ rollback() {
   echo "   rollback en cours..."
 
   for entry in ${ADDED_GITIGNORE_ENTRIES[@]+"${ADDED_GITIGNORE_ENTRIES[@]}"}; do
-    remove_gitignore_entry "$entry"
+    remove_entry ./.gitignore "$entry"
     echo "   .gitignore - $entry retiré"
+  done
+
+  for entry in ${ADDED_GITATTRIBUTES_ENTRIES[@]+"${ADDED_GITATTRIBUTES_ENTRIES[@]}"}; do
+    remove_entry ./.gitattributes "$entry"
+    echo "   .gitattributes - $entry retiré"
   done
 
   for f in ${CREATED_FILES[@]+"${CREATED_FILES[@]}"}; do
@@ -97,14 +103,16 @@ trap 'rollback $LINENO "$BASH_COMMAND"' ERR
 # ----------------------------------------------------------------------------
 MOBILE=false
 WITH_DOCS=true
+GITLAB=false
 
 for arg in "$@"; do
   case "$arg" in
     --mobile)  MOBILE=true ;;
     --no-docs) WITH_DOCS=false ;;
+    --gitlab)  GITLAB=true ;;
     *)
       echo "⚠️  Option inconnue : $arg"
-      echo "    Options valides : --mobile, --no-docs"
+      echo "    Options valides : --mobile, --no-docs, --gitlab"
       exit 1
       ;;
   esac
@@ -116,6 +124,11 @@ done
 # faire échouer gênerait un alias ou un script appelant.
 if [ "$MOBILE" = true ] && [ "$WITH_DOCS" = false ]; then
   echo "⚠️  --mobile ignoré : sans docs/, il n'y a pas de checklist OWASP à choisir."
+fi
+
+# Même logique pour --gitlab : sans CHANGELOG.md, il n'y a rien à protéger.
+if [ "$GITLAB" = true ] && [ "$WITH_DOCS" = false ]; then
+  echo "⚠️  --gitlab ignoré : sans docs/, il n'y a pas de CHANGELOG.md à protéger."
 fi
 
 # ----------------------------------------------------------------------------
@@ -537,6 +550,225 @@ fi
 
 fi  # fin WITH_DOCS
 
+# ============================================================================
+# Protection du CHANGELOG - trois fichiers, deux forges
+#
+# Le CHANGELOG est écrit à la main : c'est un livrable relu par un humain
+# (jury, client), pas un journal de commits. Rien ne le génère, donc rien ne
+# garantit qu'il soit à jour - d'où ces trois fichiers :
+#
+#   .ci/check-changelog.sh  -> la logique, commune aux deux forges et
+#                              lançable en local avant de pousser
+#   template PR/MR          -> rappelle au bon moment
+#   config CI               -> fait échouer la fusion si l'entrée manque
+#
+# Seule la config CI est spécifique à la forge : GitHub et GitLab ne lisent
+# pas le même fichier et n'exposent pas les mêmes variables. D'où --gitlab.
+#
+# Conditionné à WITH_DOCS : sans docs/, il n'y a pas de CHANGELOG.md, donc
+# rien à protéger.
+# ============================================================================
+if [ "$WITH_DOCS" = true ]; then
+
+if [ ! -d "./.ci" ]; then
+  mkdir -p "./.ci"
+  CREATED_DIRS+=("./.ci")
+fi
+
+# ----------------------------------------------------------------------------
+# .ci/check-changelog.sh - la vérification elle-même
+#
+# git merge-base plutôt que la comparaison directe : GitHub fournit la pointe
+# de la branche cible, qui a pu avancer depuis le départ de la branche, et
+# comparer à elle ferait apparaître le travail des autres. GitLab fournit
+# déjà la base de fusion. merge-base ramène les deux au même point - appelé
+# sur une base de fusion, il la renvoie inchangée.
+#
+# Appelé via `bash`, jamais par son bit exécutable : celui-ci ne survit pas
+# à un clone depuis Windows, où core.fileMode est désactivé.
+# ----------------------------------------------------------------------------
+if [ ! -f ./.ci/check-changelog.sh ]; then
+  cat > ./.ci/check-changelog.sh << 'CHECKEOF'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+# Vérifie que CHANGELOG.md fait partie des fichiers modifiés par la PR/MR.
+#
+# Usage : bash .ci/check-changelog.sh <base>
+#   base = branche cible (GitHub) ou base de fusion (GitLab)
+#
+# En local, avant de pousser :  bash .ci/check-changelog.sh main
+
+BASE="${1:?usage: check-changelog.sh <base>}"
+BASE_SHA=$(git merge-base "$BASE" HEAD)
+
+if git diff --name-only "$BASE_SHA" HEAD | grep -qx 'CHANGELOG.md'; then
+  echo "✅ CHANGELOG.md mis à jour"
+else
+  echo "❌ CHANGELOG.md non modifié."
+  echo "   Ajoute une entrée sous [Non publié], ou pose le label skip-changelog."
+  exit 1
+fi
+CHECKEOF
+  CREATED_FILES+=("./.ci/check-changelog.sh")
+  echo "   ./.ci/check-changelog.sh - créé"
+else
+  echo "   ./.ci/check-changelog.sh - déjà présent, conservé"
+fi
+
+if [ "$GITLAB" = true ]; then
+
+# ----------------------------------------------------------------------------
+# GitLab - les templates vivent dans un dossier, un fichier par entrée du
+# menu déroulant. Default.md est appliqué automatiquement, sauf si le champ
+# « Default description template » est rempli côté projet : ce réglage-là
+# l'emporte sur le fichier, sans prévenir.
+# ----------------------------------------------------------------------------
+GITLAB_DIR_CREATED=false
+if [ ! -d "./.gitlab" ]; then
+  GITLAB_DIR_CREATED=true
+fi
+if [ ! -d "./.gitlab/merge_request_templates" ]; then
+  mkdir -p "./.gitlab/merge_request_templates"
+  CREATED_DIRS+=("./.gitlab/merge_request_templates")
+fi
+if [ "$GITLAB_DIR_CREATED" = true ]; then
+  CREATED_DIRS+=("./.gitlab")
+fi
+
+if [ ! -f ./.gitlab/merge_request_templates/Default.md ]; then
+  cat > ./.gitlab/merge_request_templates/Default.md << 'MREOF'
+## Changements
+
+<!-- Ce que fait cette MR, en une ou deux phrases. -->
+
+## Checklist
+
+- [ ] `CHANGELOG.md` : une entrée sous `[Non publié]`
+- [ ] `docs/adr/` : un ADR si une décision structurante a été prise
+- [ ] `docs/security/owasp.md` : ligne à jour si auth / données / entrées
+- [ ] `design/contexte.md` : à jour si une valeur de design a été introduite
+
+<!-- MR sans impact fonctionnel (typo, CI) : pose le label skip-changelog,
+     la vérification automatique sera ignorée. -->
+MREOF
+  CREATED_FILES+=("./.gitlab/merge_request_templates/Default.md")
+  echo "   ./.gitlab/merge_request_templates/Default.md - créé"
+else
+  echo "   ./.gitlab/merge_request_templates/Default.md - déjà présent, conservé"
+fi
+
+# ----------------------------------------------------------------------------
+# GIT_DEPTH: 0 est obligatoire - GitLab clone en superficiel (50 commits par
+# défaut) et la base de fusion serait absente du clone.
+#
+# La règle merge_request_event l'est tout autant : hors contexte MR, la
+# variable de base de fusion est vide et la comparaison porte sur n'importe
+# quoi.
+#
+# Le job seul ne bloque rien : cocher « Pipelines must succeed » dans
+# Settings > Merge requests > Merge checks.
+# ----------------------------------------------------------------------------
+if [ ! -f ./.gitlab-ci.yml ]; then
+  cat > ./.gitlab-ci.yml << 'CIEOF'
+verifie:changelog:
+  stage: test
+  image: alpine:latest
+  variables:
+    GIT_DEPTH: 0
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  before_script:
+    - apk add --no-cache git bash
+  script:
+    - |
+      if echo "$CI_MERGE_REQUEST_LABELS" | tr ',' '\n' | grep -qx 'skip-changelog'; then
+        echo "Label skip-changelog present - verification ignoree."
+        exit 0
+      fi
+      bash .ci/check-changelog.sh "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+CIEOF
+  CREATED_FILES+=("./.gitlab-ci.yml")
+  echo "   ./.gitlab-ci.yml - créé"
+else
+  echo "   ./.gitlab-ci.yml - déjà présent, conservé"
+fi
+
+else
+
+# ----------------------------------------------------------------------------
+# GitHub - un seul fichier de template, à un emplacement imposé.
+# ----------------------------------------------------------------------------
+GITHUB_DIR_CREATED=false
+if [ ! -d "./.github" ]; then
+  GITHUB_DIR_CREATED=true
+fi
+if [ ! -d "./.github/workflows" ]; then
+  mkdir -p "./.github/workflows"
+  CREATED_DIRS+=("./.github/workflows")
+fi
+if [ "$GITHUB_DIR_CREATED" = true ]; then
+  CREATED_DIRS+=("./.github")
+fi
+
+if [ ! -f ./.github/pull_request_template.md ]; then
+  cat > ./.github/pull_request_template.md << 'PREOF'
+## Changements
+
+<!-- Ce que fait cette PR, en une ou deux phrases. -->
+
+## Checklist
+
+- [ ] `CHANGELOG.md` : une entrée sous `[Non publié]`
+- [ ] `docs/adr/` : un ADR si une décision structurante a été prise
+- [ ] `docs/security/owasp.md` : ligne à jour si auth / données / entrées
+- [ ] `design/contexte.md` : à jour si une valeur de design a été introduite
+
+<!-- PR sans impact fonctionnel (typo, CI) : pose le label skip-changelog,
+     la vérification automatique sera ignorée. -->
+PREOF
+  CREATED_FILES+=("./.github/pull_request_template.md")
+  echo "   ./.github/pull_request_template.md - créé"
+else
+  echo "   ./.github/pull_request_template.md - déjà présent, conservé"
+fi
+
+# ----------------------------------------------------------------------------
+# fetch-depth: 0 est obligatoire - sans l'historique complet, la base de
+# fusion n'est pas dans le clone et la comparaison échoue.
+#
+# Le job seul ne bloque rien : le déclarer « required » dans
+# Settings > Branches > règle de protection.
+# ----------------------------------------------------------------------------
+if [ ! -f ./.github/workflows/changelog.yml ]; then
+  cat > ./.github/workflows/changelog.yml << 'WFEOF'
+name: changelog
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+jobs:
+  verifie:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: CHANGELOG.md modifie ?
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
+        run: bash .ci/check-changelog.sh "origin/${{ github.base_ref }}"
+WFEOF
+  CREATED_FILES+=("./.github/workflows/changelog.yml")
+  echo "   ./.github/workflows/changelog.yml - créé"
+else
+  echo "   ./.github/workflows/changelog.yml - déjà présent, conservé"
+fi
+
+fi
+
+fi  # fin protection CHANGELOG
+
 # ----------------------------------------------------------------------------
 # brief/ - documents fournis par le client, jamais versionnés
 #
@@ -582,6 +814,32 @@ if [ ! -f ./.gitattributes ]; then
   echo '* text=auto eol=lf' > ./.gitattributes
   CREATED_FILES+=("./.gitattributes")
   echo "   .gitattributes - créé (eol=lf)"
+fi
+
+# ----------------------------------------------------------------------------
+# CHANGELOG.md merge=union - fusionner en empilant plutôt qu'en conflitant
+#
+# Deux branches qui ajoutent chacune leur entrée sous [Non publié] écrivent
+# au même endroit : git s'arrête et demande d'arbitrer. Or il n'y a rien à
+# arbitrer - sur une liste d'ajouts, la bonne réponse est toujours « garder
+# les deux ». Le vrai risque n'est pas le temps perdu, c'est qu'à force de
+# résoudre un conflit qu'on sait faux, une entrée finisse par disparaître.
+#
+# merge=union dit à git que, pour ce fichier, fusionner veut dire empiler.
+# Contrepartie assumée : ce pilote ne conflite jamais, donc deux réécritures
+# de la même ligne s'empilent en silence. Sur une liste c'est rare et bénin ;
+# sur du code ce serait du code dupliqué sans alerte - d'où la portée ciblée
+# sur ce seul fichier.
+#
+# Le .gitattributes étant versionné, la règle s'applique à tous les clones
+# sans configuration locale, contrairement à un pilote de fusion maison.
+# ----------------------------------------------------------------------------
+if [ "$WITH_DOCS" = true ]; then
+  if ! grep -qxF 'CHANGELOG.md merge=union' ./.gitattributes; then
+    echo 'CHANGELOG.md merge=union' >> ./.gitattributes
+    ADDED_GITATTRIBUTES_ENTRIES+=("CHANGELOG.md merge=union")
+    echo "   .gitattributes - CHANGELOG.md merge=union ajouté"
+  fi
 fi
 
 # ----------------------------------------------------------------------------
@@ -638,6 +896,13 @@ if [ "$WITH_DOCS" = true ]; then
   echo "   ./docs/security/owasp.md - checklist, à remplir feature par feature"
   echo "   ./docs/adr/              - une décision = un fichier"
   echo "   ./CHANGELOG.md           - une entrée par PR, avant validation"
+  echo "   ./.ci/check-changelog.sh - vérif CHANGELOG, lançable en local"
+  if [ "$GITLAB" = true ]; then
+    echo "   ./.gitlab/               - template MR (commité)"
+    echo "   ./.gitlab-ci.yml         - job CI bloquant (commité)"
+  else
+    echo "   ./.github/               - template PR + job CI (commité)"
+  fi
 fi
 echo ""
 
@@ -660,6 +925,9 @@ else
     TO_ADD=(${CREATED_FILES[@]+"${CREATED_FILES[@]}"})
     if [ "${#ADDED_GITIGNORE_ENTRIES[@]}" -gt 0 ] && [ -f ./.gitignore ]; then
       TO_ADD+=("./.gitignore")
+    fi
+    if [ "${#ADDED_GITATTRIBUTES_ENTRIES[@]}" -gt 0 ] && [ -f ./.gitattributes ]; then
+      TO_ADD+=("./.gitattributes")
     fi
 
     # Un .gitignore préexistant peut couvrir un fichier qu'on vient de créer
