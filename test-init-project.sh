@@ -18,6 +18,18 @@ ok()   { PASS=$((PASS+1)); echo "  ✓ $1"; }
 ko()   { FAIL=$((FAIL+1)); echo "  ✗ $1"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else ko "$1 (attendu: $3 / obtenu: $2)"; fi; }
 
+# reecrire FICHIER PROGRAMME_AWK - remplace le contenu d'un fichier.
+#
+# En awk et non en `sed -i`, pour la raison même que cette suite fait
+# respecter au script : l'option -i de sed exige un argument sur BSD (macOS)
+# et n'en accepte pas sur GNU. La suite s'appliquait une règle qu'elle
+# imposait au script - la CI macOS l'a rattrapée.
+reecrire() {
+  local f="$1" prog="$2" tmp
+  tmp=$(mktemp)
+  awk "$prog" "$f" > "$tmp" && mv "$tmp" "$f"
+}
+
 # Dossier de projet neuf, sans identité git héritée sauf demande explicite
 fresh() {
   local d="$BASE/$1"
@@ -100,7 +112,7 @@ bash "$SCRIPT" >/dev/null 2>&1
 grep -q "MODIFIÉ PAR L'UTILISATEUR" docs/architecture.md && ok "2e run : architecture.md non écrasé" || ko "architecture.md écrasé"
 grep -q "note perso" design/contexte.md && ok "2e run : contexte.md non écrasé" || ko "contexte.md écrasé"
 grep -q '\[1.0.0\]' CHANGELOG.md && ok "2e run : CHANGELOG.md non écrasé" || ko "CHANGELOG.md écrasé"
-check "2e run : pas de doublon .gitignore" "$(wc -l < .gitignore)" "3"
+check "2e run : pas de doublon .gitignore" "$(wc -l < .gitignore | tr -d ' ')" "3"
 
 fresh idem-variante && bash "$SCRIPT" >/dev/null 2>&1
 bash "$SCRIPT" --mobile >/dev/null 2>&1
@@ -123,7 +135,7 @@ bash "$SCRIPT" >/dev/null 2>&1
 fresh pre-gitignore && printf 'node_modules/\n*.log\n' > .gitignore
 bash "$SCRIPT" >/dev/null 2>&1
 grep -qx 'node_modules/' .gitignore && ok ".gitignore préexistant : lignes conservées" || ko "lignes perdues"
-check ".gitignore : 3 entrées ajoutées" "$(wc -l < .gitignore)" "5"
+check ".gitignore : 3 entrées ajoutées" "$(wc -l < .gitignore | tr -d ' ')" "5"
 
 fresh pre-claude-ignore && printf '.claude/\n' > .gitignore
 bash "$SCRIPT" >/dev/null 2>&1
@@ -148,9 +160,17 @@ echo "════════════════════════�
 
 # Échec provoqué : git présent mais aucune identité configurable
 fail_run() {
+  # user.useConfigOnly=true interdit à git de *deviner* une identité à partir
+  # du système. Sans lui, l'échec dépendait de l'implémentation : Linux et
+  # Git Bash refusent de commiter, macOS déduit une identité et commite -
+  # donc pas d'erreur, pas de rollback, et huit tests qui tombent.
+  # Injection par variables d'environnement (git >= 2.31) : aucun fichier de
+  # config à écrire, et HOME=/nonexistent reste sans effet de bord.
   env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL \
       -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL \
       GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null \
+      GIT_CONFIG_COUNT=1 \
+      GIT_CONFIG_KEY_0=user.useConfigOnly GIT_CONFIG_VALUE_0=true \
       HOME=/nonexistent bash "$SCRIPT" "$@" >/dev/null 2>&1
 }
 
@@ -193,7 +213,7 @@ echo " 8. CONTENU GÉNÉRÉ"
 echo "════════════════════════════════════════════════════════"
 
 fresh contenu && bash "$SCRIPT" >/dev/null 2>&1
-check "docs/ : 6 fichiers" "$(find docs -type f | wc -l)" "6"
+check "docs/ : 6 fichiers" "$(find docs -type f | wc -l | tr -d ' ')" "6"
 [ -d brief ] && ok "brief/ créé" || ko "brief/ manquant"
 [ -f brief/README.md ] && ok "brief/README.md créé" || ko "brief/README.md manquant"
 grep -q "^## 1. Fiabilité" docs/architecture.md && ok "5 piliers : présents" || ko "piliers manquants"
@@ -214,7 +234,7 @@ echo " 9. GIT"
 echo "════════════════════════════════════════════════════════"
 
 fresh git-commit && bash "$SCRIPT" >/dev/null 2>&1
-check "commit initial : 15 fichiers" "$(git ls-files | wc -l)" "15"
+check "commit initial : 15 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "15"
 git ls-files | grep -qx 'design/maquettes/.gitkeep' && ok "design/maquettes/ commité via .gitkeep" || ko ".gitkeep absent du commit"
 git ls-files | grep -q '.claude/settings.json' && ok "settings.json commité" || ko "settings.json non commité"
 git ls-files | grep -qx 'CHANGELOG.md' && ok "CHANGELOG.md commité" || ko "CHANGELOG.md non commité"
@@ -237,7 +257,7 @@ echo "CLE=valeur-bidon" > .env; echo "brouillon" > notes.txt
 mkdir -p src && echo "x" > src/vieux.js
 bash "$SCRIPT" >/dev/null 2>&1
 git ls-files | grep -qE '\.env|notes\.txt|vieux\.js' && ko "fichier étranger commité" || ok "aucun fichier étranger commité"
-check "commit ciblé : 15 fichiers" "$(git ls-files | wc -l)" "15"
+check "commit ciblé : 15 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "15"
 
 fresh git-gitignore-pre && printf 'node_modules/\n' > .gitignore
 bash "$SCRIPT" >/dev/null 2>&1
@@ -301,10 +321,10 @@ check "check-changelog : passe avec entrée" "$?" "0"
 fresh chg-union && bash "$SCRIPT" >/dev/null 2>&1
 BR=$(git branch --show-current)
 git checkout -q -b feat/a
-sed -i 's|^- Structure initiale|- Entrée A\n- Structure initiale|' CHANGELOG.md
+reecrire CHANGELOG.md '/^- Structure initiale/ { print "- Entrée A" } { print }'
 git commit -qam "docs: A"
 git checkout -q "$BR" && git checkout -q -b feat/b
-sed -i 's|^- Structure initiale|- Entrée B\n- Structure initiale|' CHANGELOG.md
+reecrire CHANGELOG.md '/^- Structure initiale/ { print "- Entrée B" } { print }'
 git commit -qam "docs: B"
 git checkout -q "$BR"
 git merge -q --no-edit feat/a >/dev/null 2>&1
@@ -397,7 +417,7 @@ check "migration : web toujours à 2 lignes" "$(owasp_web)" "2"
 
 # --- titre retouché par l'utilisateur : jamais réécrit ----------------------
 fresh ow-titre-perso && ancien_fichier
-sed -i '1s|.*|# Sécurité — OWASP Top 10:2025 (backend uniquement)|' docs/security/owasp.md
+reecrire docs/security/owasp.md 'NR==1 { print "# Sécurité — OWASP Top 10:2025 (backend uniquement)"; next } { print }'
 bash "$SCRIPT" --mobile >/dev/null 2>&1
 head -1 docs/security/owasp.md | grep -qxF '# Sécurité — OWASP Top 10:2025 (backend uniquement)' \
   && ok "titre retouché : conservé tel quel" || ko "titre retouché écrasé par le script"
