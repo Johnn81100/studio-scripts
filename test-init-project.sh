@@ -7,6 +7,21 @@
 # Chaque test part d'un dossier neuf sous /tmp. Aucun effet sur tes projets.
 # ============================================================================
 
+# shellcheck disable=SC2015,SC2016
+#
+# SC2015 - « A && B || C n'est pas un if-then-else ». Exact dans le cas
+#   général : si B échoue, C part alors que A était vrai. Ici B vaut toujours
+#   `ok` ou `ko`, deux fonctions qui se terminent par un echo et ne peuvent
+#   donc pas échouer. Soixante remarques sans objet, qui noyaient de vraies
+#   trouvailles - dont un appel à sed passé inaperçu dans ce fichier.
+#
+#   Contrepartie assumée : un futur `commande_qui_peut_echouer && ok || ko`
+#   serait un vrai piège, et il ne sera plus signalé. Écrire les assertions
+#   avec une condition qui ne fait rien d'autre que tester.
+#
+# SC2016 - « les expressions ne s'étendent pas dans des quotes simples ».
+#   C'est le but : ce sont des motifs grep qui doivent rester littéraux.
+
 SCRIPT="${1:-}"
 [ -f "$SCRIPT" ] || { echo "Usage: $0 /chemin/vers/init-project.sh"; exit 1; }
 SCRIPT=$(cd "$(dirname "$SCRIPT")" && pwd)/$(basename "$SCRIPT")
@@ -50,8 +65,23 @@ else
 fi
 grep -q 'set -Eeuo pipefail' "$SCRIPT" && ok "set -Eeuo pipefail présent" || ko "flags set manquants"
 # La portabilité annoncée repose sur l'absence de sed : son option -i n'a pas
-# la même syntaxe sur BSD (macOS) et GNU. Le script doit s'en passer.
-grep -qE '^[^#]*\bsed\b' "$SCRIPT" && ko "appel à sed (portabilité BSD/GNU rompue)" || ok "aucun appel à sed"
+# la même syntaxe sur BSD (macOS) et GNU. La règle vaut pour les trois
+# fichiers du dépôt, pas seulement pour le script - un appel avait réussi à
+# se glisser dans cette suite sans être vu, précisément parce qu'elle ne
+# regardait que init-project.sh.
+#
+# La ligne de contrôle contient forcément le mot cherché : elle s'exempte
+# par un marqueur explicite, plutôt que par une acrobatie de motif qui
+# serait illisible et fragile.
+DEPOT=$(dirname "$SCRIPT")
+fautifs=""
+for f in "$SCRIPT" "$DEPOT/test-init-project.sh" "$DEPOT/changelog.sh"; do
+  [ -f "$f" ] || continue
+  if grep -nE '^[^#]*\bsed\b' "$f" | grep -qv 'exempt-portabilite'; then   # exempt-portabilite
+    fautifs="$fautifs $(basename "$f")"
+  fi
+done
+[ -z "$fautifs" ] && ok "aucun appel à sed dans les trois scripts" || ko "appel à sed :$fautifs (portabilité BSD/GNU rompue)"   # exempt-portabilite
 grep -qE '^trap .*rollback.*ERR' "$SCRIPT" && ok "trap ERR déclaré" || ko "trap ERR absent"
 grep -qF 'rollback $LINENO "$BASH_COMMAND"' "$SCRIPT" && ok "trap ERR transmet ligne et commande" || ko "trap ERR sans diagnostic de cause"
 
@@ -72,8 +102,11 @@ manquants=0; decales=0
 while read -r tpl dst; do
   [ -f "$TPL_DIR/$tpl" ] || manquants=$((manquants+1))
   [ "$tpl" = "${dst#./}" ] || decales=$((decales+1))
+# Découpage en awk et non en sed : la règle que ce fichier fait respecter au
+# script vaut aussi pour lui. Le séparateur est le guillemet, ce qui donne
+# le modèle en $2 et la destination en $3.
 done < <(grep -oE 'rendre "\$TEMPLATES/[^"]+" \.[^ ]+' "$SCRIPT_ABS" \
-         | sed 's|rendre "$TEMPLATES/||; s|" | |')
+         | awk -F'"' '{ print substr($2, length("$TEMPLATES/") + 1), substr($3, 2) }')
 check "chaque appel rendre a son modèle" "$manquants" "0"
 check "chemin du modèle = chemin généré" "$decales" "0"
 
@@ -493,7 +526,6 @@ echo "════════════════════════�
 CHG="$(dirname "$SCRIPT_ABS")/changelog.sh"
 [ -f "$CHG" ] && ok "changelog.sh présent" || ko "changelog.sh manquant"
 bash -n "$CHG" 2>/dev/null && ok "changelog.sh : syntaxe valide" || ko "changelog.sh : syntaxe"
-grep -qE '^[^#]*\bsed\b' "$CHG" && ko "changelog.sh appelle sed" || ok "changelog.sh sans sed"
 
 # Dépôt jouet : les commits doivent toucher de vrais fichiers. Le générateur
 # écarte par pathspec les commits qui ne modifient que CHANGELOG.md, ce qui

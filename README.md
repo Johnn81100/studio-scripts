@@ -326,9 +326,9 @@ cd ~/Studio/studio-scripts
 bash -n init-project.sh
 
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
-shellcheck init-project.sh
+shellcheck init-project.sh test-init-project.sh changelog.sh
 
-# 3. Suite de tests - 152 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 151 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert

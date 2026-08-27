@@ -47,7 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: shellcheck --version
-      - run: shellcheck init-project.sh
+      - run: shellcheck init-project.sh test-init-project.sh changelog.sh
 
   changelog:
     name: changelog
