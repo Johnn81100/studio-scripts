@@ -1,5 +1,7 @@
 # studio-scripts
 
+[![tests](https://github.com/Johnn81100/studio-scripts/actions/workflows/tests.yml/badge.svg)](https://github.com/Johnn81100/studio-scripts/actions/workflows/tests.yml)
+
 Scripts de démarrage de projet - structure design, documentation de cadrage, Claude Code, git.
 
 ## Usage

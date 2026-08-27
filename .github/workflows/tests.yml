@@ -1,0 +1,50 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  suite:
+    name: suite ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # Sans fail-fast, un échec sur un OS n'annule pas les autres :
+      # on veut savoir si le problème est propre à un système ou général.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        # Impose Git Bash sur le runner Windows, au lieu de PowerShell.
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # La section GIT de la suite crée de vrais commits : sans identité,
+      # git commit échoue et ces cas tombent. Les tests de rollback, eux,
+      # neutralisent volontairement cette identité de leur côté
+      # (GIT_CONFIG_GLOBAL=/dev/null) - ce réglage ne les perturbe pas.
+      - name: Identité git
+        run: |
+          git config --global user.name "CI studio-scripts"
+          git config --global user.email "ci@studio-scripts.invalid"
+
+      - name: Syntaxe
+        run: bash -n init-project.sh
+
+      - name: Suite de tests
+        run: bash test-init-project.sh init-project.sh
+
+  lint:
+    name: shellcheck
+    # Uniquement ici : shellcheck est préinstallé sur le runner Ubuntu,
+    # absent du runner Windows, et demanderait un brew install sur macOS.
+    # L'analyse est statique, la lancer une fois suffit.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck --version
+      - run: shellcheck init-project.sh
