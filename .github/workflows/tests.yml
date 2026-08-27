@@ -21,7 +21,7 @@ jobs:
         # Impose Git Bash sur le runner Windows, au lieu de PowerShell.
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # La section GIT de la suite crée de vrais commits : sans identité,
       # git commit échoue et ces cas tombent. Les tests de rollback, eux,
@@ -45,6 +45,6 @@ jobs:
     # L'analyse est statique, la lancer une fois suffit.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: shellcheck --version
       - run: shellcheck init-project.sh
