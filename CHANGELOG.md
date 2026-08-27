@@ -8,6 +8,11 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 > Fichier engendré par `bash changelog.sh` depuis les messages de commit.
 > Ne pas l'éditer à la main : la CI compare son contenu à l'historique.
 
+## [Non publié]
+
+### Interne
+- linter exploitable sur les trois scripts
+
 ## [1.0.0] - 2026-08-27
 
 ### Ajouté
