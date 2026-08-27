@@ -278,6 +278,43 @@ L'appel par lien symbolique fonctionne : le script suit les liens jusqu'à sa vr
 
 > `templates/.github/workflows/` n'est pas exécuté par GitHub Actions : seul le `.github/workflows/` **à la racine** du dépôt l'est.
 
+## Version et CHANGELOG
+
+`VERSION` est déclarée en tête de `init-project.sh` et inscrite dans le message du commit initial de chaque projet généré :
+
+```
+init: structure projet - mon-projet (init-project v1.0.0)
+```
+
+Aucun fichier en plus, et n'importe quel projet peut dire avec quelle version il est né.
+
+**La version parle de ce qui est généré, pas du code du script.** C'est contre-intuitif mais c'est la seule règle utile ici :
+
+| Changement | Effet |
+|---|---|
+| Refactor interne, sortie inchangée | Rien |
+| Un modèle modifié | Mineure |
+| Un fichier généré renommé ou supprimé | Majeure |
+
+L'extraction des modèles, par exemple, n'a pas bougé la version : la sortie était identique octet pour octet.
+
+### Le CHANGELOG s'engendre
+
+`CHANGELOG.md` n'est pas écrit à la main. Il est reconstruit depuis les messages de commit :
+
+```bash
+bash changelog.sh              # écrit CHANGELOG.md
+bash changelog.sh --verifier   # compare sans écrire, sort 1 si périmé
+```
+
+C'est possible parce que tous les commits suivent la convention `type: sujet`. Les types sont rangés en rubriques Keep a Changelog — `feat` dans Ajouté, `fix` dans Corrigé, `refactor` dans Modifié — et un type absent de la table n'apparaît pas : un CHANGELOG exhaustif n'est qu'un `git log` déguisé.
+
+Un job CI lance `--verifier` à chaque push et **échoue si le fichier a divergé** de l'historique. C'est la même discipline que celle que le script impose aux projets qu'il génère, appliquée à lui-même.
+
+> Le job utilise `fetch-depth: 0` : par défaut, `actions/checkout` ne récupère qu'un commit et aucun tag, et la comparaison échouerait systématiquement.
+
+Un commit qui ne touche que `CHANGELOG.md` est exclu du CHANGELOG — sans quoi le fichier serait périmé au moment même où on le commite.
+
 ## Après avoir modifié le script
 
 Dans cet ordre, depuis le dépôt :
@@ -291,12 +328,16 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh
 
-# 3. Suite de tests - 140 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 152 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert
 git add init-project.sh
 git commit -m "..."
+
+# 5. Régénérer le CHANGELOG, puis le commiter seul
+bash changelog.sh
+git add CHANGELOG.md && git commit -m "docs: régénérer le CHANGELOG"
 ```
 
 Si un outil manque, voir [Prérequis](#prérequis).

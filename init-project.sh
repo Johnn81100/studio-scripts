@@ -12,6 +12,18 @@ set -Eeuo pipefail
 # ============================================================================
 
 # ----------------------------------------------------------------------------
+# Version
+#
+# Elle parle de ce qui est GÉNÉRÉ, pas du code du script. Un refactor interne
+# qui laisse la sortie inchangée ne la bouge pas ; un modèle modifié la fait
+# passer en mineure ; un fichier généré renommé ou supprimé, en majeure.
+#
+# Inscrite dans le message du commit initial des projets créés : aucun fichier
+# en plus, et n'importe quel projet peut dire avec quelle version il est né.
+# ----------------------------------------------------------------------------
+VERSION="1.0.0"
+
+# ----------------------------------------------------------------------------
 # Où vit le script - et donc où vivent ses modèles
 #
 # BASH_SOURCE[0] contient le chemin d'appel, pas la cible : lancé via un lien
@@ -859,7 +871,7 @@ else
 
     if [ "${#TO_COMMIT[@]}" -gt 0 ]; then
       git add "${TO_COMMIT[@]}"
-      git commit -m "init: structure projet - $PROJECT_NAME"
+      git commit -m "init: structure projet - $PROJECT_NAME (init-project v$VERSION)"
       echo "   git - repo initialisé ($(git ls-files | wc -l | tr -d ' ') fichiers commités)"
       RESTANTS=$(git status --porcelain --untracked-files=normal | grep -c '^??' || true)
       if [ "$RESTANTS" -gt 0 ]; then
