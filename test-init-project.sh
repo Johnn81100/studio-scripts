@@ -273,6 +273,11 @@ check "OWASP : 10 lignes de tableau" "$(grep -c '^| A[0-9]' docs/security/owasp.
 grep -q "Keep a Changelog" CHANGELOG.md && ok "CHANGELOG.md : format Keep a Changelog" || ko "CHANGELOG.md : format absent"
 grep -q "\[Non publié\]" CHANGELOG.md && ok "CHANGELOG.md : section Non publié" || ko "CHANGELOG.md : section manquante"
 grep -q "0001-utiliser-les-adr.md" docs/adr/README.md && ok "index ADR : lien vers 0001" || ko "index ADR incomplet"
+# Les dossiers en point sont invisibles à un `ls` : leur raison d'être doit
+# être écrite quelque part dans le projet, pas seulement dans la sortie du
+# script, qui disparaît au premier scroll.
+grep -q '`.ci/`' docs/README.md && ok "docs/README.md explique .ci/" || ko ".ci/ non documenté dans le projet généré"
+grep -q 'skip-changelog' docs/README.md && ok "docs/README.md donne l'échappatoire skip-changelog" || ko "skip-changelog non documenté"
 grep -q "$(date +%Y-%m-%d)" docs/architecture.md && ok "date du jour injectée" || ko "date absente"
 grep -q "NNNN - Titre" docs/adr/0000-template.md && ok "template ADR non substitué" || ko "template ADR altéré"
 ! grep -qE 'npm|bun|yarn|tailwind|src/' docs/*.md design/*.md && ok "aucune techno codée en dur" || ko "techno codée en dur"
