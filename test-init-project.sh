@@ -37,6 +37,9 @@ else
   echo "  – shellcheck non installé, test sauté"
 fi
 grep -q 'set -Eeuo pipefail' "$SCRIPT" && ok "set -Eeuo pipefail présent" || ko "flags set manquants"
+# La portabilité annoncée repose sur l'absence de sed : son option -i n'a pas
+# la même syntaxe sur BSD (macOS) et GNU. Le script doit s'en passer.
+grep -qE '^[^#]*\bsed\b' "$SCRIPT" && ko "appel à sed (portabilité BSD/GNU rompue)" || ok "aucun appel à sed"
 grep -qE '^trap .*rollback.*ERR' "$SCRIPT" && ok "trap ERR déclaré" || ko "trap ERR absent"
 grep -qF 'rollback $LINENO "$BASH_COMMAND"' "$SCRIPT" && ok "trap ERR transmet ligne et commande" || ko "trap ERR sans diagnostic de cause"
 
@@ -101,7 +104,8 @@ check "2e run : pas de doublon .gitignore" "$(wc -l < .gitignore)" "3"
 
 fresh idem-variante && bash "$SCRIPT" >/dev/null 2>&1
 bash "$SCRIPT" --mobile >/dev/null 2>&1
-grep -q "Top 10:2025" docs/security/owasp.md && ok "relance --mobile : fichier existant conservé" || ko "owasp.md écrasé par la variante"
+grep -q "Top 10:2025" docs/security/owasp.md && ok "relance --mobile : checklist web conservée" || ko "owasp.md écrasé par la variante"
+grep -q "Mobile Top 10" docs/security/owasp.md && ok "relance --mobile : checklist mobile ajoutée" || ko "mobile non ajouté sur fichier existant"
 
 echo ""
 echo "════════════════════════════════════════════════════════"
@@ -311,6 +315,96 @@ fresh chg-commit && bash "$SCRIPT" >/dev/null 2>&1
 git ls-files | grep -qx '.ci/check-changelog.sh' && ok "check-changelog.sh commité" || ko "check-changelog.sh non commité"
 git ls-files | grep -qx '.github/workflows/changelog.yml' && ok "workflow commité" || ko "workflow non commité"
 git ls-files | grep -qx '.gitattributes' && ok ".gitattributes commité" || ko ".gitattributes non commité"
+
+echo ""
+echo "════════════════════════════════════════════════════════"
+echo " 11. OWASP : IDEMPOTENCE PAR SECTION"
+echo "════════════════════════════════════════════════════════"
+
+owasp_web()    { grep -c '^| A[0-9]' docs/security/owasp.md; }
+owasp_mobile() { grep -c '^| M[0-9]' docs/security/owasp.md; }
+
+# --- accumulation dans les deux sens ----------------------------------------
+fresh ow-accum && bash "$SCRIPT" >/dev/null 2>&1
+check "défaut : 10 lignes web"        "$(owasp_web)"    "10"
+check "défaut : aucune ligne mobile"  "$(owasp_mobile)" "0"
+bash "$SCRIPT" --mobile >/dev/null 2>&1
+check "+ --mobile : web conservé"     "$(owasp_web)"    "10"
+check "+ --mobile : mobile ajouté"    "$(owasp_mobile)" "10"
+
+fresh ow-inverse && bash "$SCRIPT" --mobile >/dev/null 2>&1
+check "--mobile seul : aucune ligne web" "$(owasp_web)" "0"
+bash "$SCRIPT" >/dev/null 2>&1
+check "ordre inverse : mobile conservé" "$(owasp_mobile)" "10"
+check "ordre inverse : web ajouté"      "$(owasp_web)"    "10"
+
+# --- aucun doublon, quel que soit le nombre de relances ----------------------
+fresh ow-relances && bash "$SCRIPT" >/dev/null 2>&1
+bash "$SCRIPT" >/dev/null 2>&1
+bash "$SCRIPT" --mobile >/dev/null 2>&1
+bash "$SCRIPT" --mobile >/dev/null 2>&1
+check "4 relances : toujours 10 lignes web"    "$(owasp_web)"    "10"
+check "4 relances : toujours 10 lignes mobile" "$(owasp_mobile)" "10"
+check "4 relances : un seul titre ## Web"      "$(grep -c '^## Web - ' docs/security/owasp.md)"    "1"
+check "4 relances : un seul titre ## Mobile"   "$(grep -c '^## Mobile - ' docs/security/owasp.md)" "1"
+check "4 relances : un seul bloc ## Notes"     "$(grep -c '^## Notes$' docs/security/owasp.md)"    "1"
+
+# --- structure du fichier ----------------------------------------------------
+fresh ow-structure && bash "$SCRIPT" >/dev/null 2>&1 && bash "$SCRIPT" --mobile >/dev/null 2>&1
+head -1 docs/security/owasp.md | grep -qx '# Sécurité - OWASP' && ok "titre principal neutre" || ko "titre principal encore lié à un référentiel"
+# Les checklists doivent précéder le séparateur, les notes le suivre.
+sep=$(grep -n '^---$' docs/security/owasp.md | head -1 | cut -d: -f1)
+mob=$(grep -n '^## Mobile - ' docs/security/owasp.md | cut -d: -f1)
+notes=$(grep -n '^## Notes$' docs/security/owasp.md | cut -d: -f1)
+[ "$mob" -lt "$sep" ] && ok "sections insérées avant le séparateur" || ko "section après le séparateur"
+[ "$notes" -gt "$sep" ] && ok "## Notes reste en fin de fichier" || ko "## Notes déplacé"
+
+# --- migration d'un fichier ancien format, déjà rempli -----------------------
+# Le cas qui compte : un owasp.md généré par une version antérieure, dont les
+# colonnes ont été remplies à la main. Rien de ce contenu ne doit bouger.
+ancien_fichier() {
+  mkdir -p docs/security
+  cat > docs/security/owasp.md << 'OWEOF'
+# Sécurité - OWASP Top 10:2025
+
+Créé le 2026-01-15 · Dernière revue : 2026-06-01
+
+| # | Point | État | Où c'est traité |
+|---|---|---|---|
+| A01 | Broken Access Control (inclut SSRF) | fait | apps/backend/src/auth/guard.ts |
+| A05 | Injection | fait | packages/shared/db/query.ts |
+
+---
+
+## Notes
+
+Exception assumée sur A07 : SSO prévu en phase 2.
+OWEOF
+}
+
+fresh ow-migration && ancien_fichier && bash "$SCRIPT" --mobile >/dev/null 2>&1
+grep -qF '| A01 | Broken Access Control (inclut SSRF) | fait | apps/backend/src/auth/guard.ts |' docs/security/owasp.md \
+  && ok "migration : ligne remplie intacte" || ko "migration : ligne remplie altérée"
+grep -qF 'Exception assumée sur A07 : SSO prévu en phase 2.' docs/security/owasp.md \
+  && ok "migration : notes intactes" || ko "migration : notes perdues"
+head -1 docs/security/owasp.md | grep -qx '# Sécurité - OWASP' && ok "migration : titre normalisé" || ko "migration : titre non normalisé"
+check "migration : titre ## Web inséré" "$(grep -c '^## Web - ' docs/security/owasp.md)" "1"
+check "migration : mobile ajouté"       "$(owasp_mobile)" "10"
+check "migration : web toujours à 2 lignes" "$(owasp_web)" "2"
+
+# --- titre retouché par l'utilisateur : jamais réécrit ----------------------
+fresh ow-titre-perso && ancien_fichier
+sed -i '1s|.*|# Sécurité — OWASP Top 10:2025 (backend uniquement)|' docs/security/owasp.md
+bash "$SCRIPT" --mobile >/dev/null 2>&1
+head -1 docs/security/owasp.md | grep -qxF '# Sécurité — OWASP Top 10:2025 (backend uniquement)' \
+  && ok "titre retouché : conservé tel quel" || ko "titre retouché écrasé par le script"
+check "titre retouché : mobile ajouté quand même" "$(owasp_mobile)" "10"
+
+# --- rollback : un fichier préexistant modifié doit être restauré ------------
+fresh ow-rollback && ancien_fichier
+avant=$(cat docs/security/owasp.md)
+fail_run --mobile
+check "rollback : owasp.md préexistant restauré à l'identique" "$(cat docs/security/owasp.md)" "$avant"
 
 echo ""
 echo "════════════════════════════════════════════════════════"

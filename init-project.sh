@@ -21,6 +21,7 @@ CREATED_FILES=()
 CREATED_DIRS=()
 ADDED_GITIGNORE_ENTRIES=()
 ADDED_GITATTRIBUTES_ENTRIES=()
+SNAPSHOTS=()
 GIT_INITIALIZED=false
 
 # ----------------------------------------------------------------------------
@@ -40,6 +41,31 @@ remove_entry() {
   tmp=$(mktemp)
   grep -vxF "$entry" "$file" > "$tmp" || true
   mv "$tmp" "$file"
+}
+
+# ----------------------------------------------------------------------------
+# snapshot - photographie un fichier préexistant avant de le modifier
+#
+# Le rollback sait supprimer un fichier qu'il a créé et retirer une ligne
+# qu'il a ajoutée, mais pas défaire une modification dans un fichier qui
+# existait avant lui. Sans cette copie, un échec survenant après l'ajout
+# d'une section OWASP laisserait le fichier à demi modifié - alors que le
+# script annonce « projet dans l'état initial ».
+#
+# Une seule photo par fichier : la première, donc l'état d'avant tout.
+# Séparateur `|` plutôt qu'une tabulation, invisible et fragile à relire ;
+# aucun chemin généré ici n'en contient.
+# ----------------------------------------------------------------------------
+snapshot() {
+  local f="$1" s copie
+  for s in ${SNAPSHOTS[@]+"${SNAPSHOTS[@]}"}; do
+    if [ "${s%%|*}" = "$f" ]; then
+      return 0
+    fi
+  done
+  copie=$(mktemp)
+  cp "$f" "$copie"
+  SNAPSHOTS+=("$f|$copie")
 }
 
 # ----------------------------------------------------------------------------
@@ -76,6 +102,11 @@ rollback() {
   for entry in ${ADDED_GITATTRIBUTES_ENTRIES[@]+"${ADDED_GITATTRIBUTES_ENTRIES[@]}"}; do
     remove_entry ./.gitattributes "$entry"
     echo "   .gitattributes - $entry retiré"
+  done
+
+  for s in ${SNAPSHOTS[@]+"${SNAPSHOTS[@]}"}; do
+    cp "${s#*|}" "${s%%|*}"
+    echo "   restauré : ${s%%|*}"
   done
 
   for f in ${CREATED_FILES[@]+"${CREATED_FILES[@]}"}; do
@@ -348,22 +379,39 @@ else
 fi
 
 # ----------------------------------------------------------------------------
-# docs/security/owasp.md - variante web ou mobile selon --mobile
+# docs/security/owasp.md - une section par référentiel, ajoutée à la demande
+#
+# Un monorepo a deux surfaces d'attaque : apps/web et apps/backend relèvent du
+# Top 10 web, apps/mobile du Mobile Top 10. Les deux checklists tiennent dans
+# un seul fichier, parce que la règle du CLAUDE.md global est indexée sur ce
+# chemin littéral - la scinder en deux la désactiverait.
+#
+# D'où une idempotence au niveau de la SECTION et non du fichier : on cherche
+# la première colonne du tableau (`| A01 ` ou `| M1 `) et on n'ajoute que ce
+# qui manque. `init-project` puis `init-project --mobile` accumulent, dans
+# n'importe quel ordre, autant de fois qu'on veut.
+#
+# Ce repère est le seul qui ne bouge jamais : les colonnes « État » et « Où
+# c'est traité » sont celles qu'on remplit, et ce bloc n'y touche pas. Il
+# insère des lignes, il n'en modifie ni n'en supprime aucune - à la seule
+# exception du titre principal, et uniquement s'il est resté au caractère
+# près celui que ce script avait écrit (voir owasp_migrer).
 #
 # La colonne « Où c'est traité » est celle qui a de la valeur : une case
 # cochée sans référence au code réel est décorative et ne passe aucun audit.
 # ----------------------------------------------------------------------------
-if [ ! -f ./docs/security/owasp.md ]; then
-  if [ "$MOBILE" = false ]; then
-    cat > ./docs/security/owasp.md << EOF
-# Sécurité - OWASP Top 10:2025
+OWASP=./docs/security/owasp.md
 
-Créé le $TODAY · Dernière revue : -
+# ----------------------------------------------------------------------------
+# owasp_bloc - écrit sur stdout la section du référentiel demandé
+# ----------------------------------------------------------------------------
+owasp_bloc() {
+  if [ "$1" = web ]; then
+    cat << 'WEBEOF'
+## Web - OWASP Top 10:2025
 
-> Se remplit **feature par feature**, pas au démarrage.
-> États : \`fait\` · \`non applicable\` · \`à faire\`
-> ⚠️ Vérifier la version en cours sur
-> https://owasp.org/Top10/ avant tout usage en livrable.
+> ⚠️ Vérifier la version en cours sur https://owasp.org/Top10/ avant tout
+> usage en livrable.
 
 | # | Point | État | Où c'est traité |
 |---|---|---|---|
@@ -378,20 +426,11 @@ Créé le $TODAY · Dernière revue : -
 | A09 | Security Logging & Alerting Failures | à faire | |
 | A10 | Mishandling of Exceptional Conditions | à faire | |
 
----
-
-## Notes
-
-<!-- Exceptions assumées, points à revoir avant prod -->
-EOF
+WEBEOF
   else
-    cat > ./docs/security/owasp.md << EOF
-# Sécurité - OWASP Mobile Top 10
+    cat << 'MOBEOF'
+## Mobile - OWASP Mobile Top 10
 
-Créé le $TODAY · Dernière revue : -
-
-> Se remplit **feature par feature**, pas au démarrage.
-> États : \`fait\` · \`non applicable\` · \`à faire\`
 > ⚠️ Vérifier la version en cours sur
 > https://owasp.org/www-project-mobile-top-10/ avant tout usage en livrable.
 
@@ -408,17 +447,145 @@ Créé le $TODAY · Dernière revue : -
 | M9 | Stockage de données non sécurisé | à faire | |
 | M10 | Cryptographie insuffisante | à faire | |
 
+MOBEOF
+  fi
+}
+
+# ----------------------------------------------------------------------------
+# owasp_inserer - glisse un bloc juste avant le séparateur qui clôt les
+# checklists
+#
+# L'ancre est `---` plutôt que `## Notes` : c'est lui qui marque la fin des
+# tableaux, donc le bon point de chute pour toute section suivante. Ancrée des
+# deux côtés (^---$), elle ne peut pas confondre avec un séparateur de tableau
+# markdown, qui s'écrit |---|---|. Si le séparateur a disparu du fichier, on
+# ajoute à la fin plutôt que d'échouer.
+# ----------------------------------------------------------------------------
+owasp_inserer() {
+  local fichier="$1" bloc="$2" tmp
+  if grep -q '^---$' "$fichier"; then
+    tmp=$(mktemp)
+    awk -v b="$bloc" '
+      /^---$/ && !fait { while ((getline l < b) > 0) print l; fait=1 }
+      { print }
+    ' "$fichier" > "$tmp"
+    mv "$tmp" "$fichier"
+  else
+    cat "$bloc" >> "$fichier"
+  fi
+}
+
+# ----------------------------------------------------------------------------
+# owasp_migrer - passe un fichier d'ancien format au format à sections
+#
+# Les owasp.md générés avant cette version portent le référentiel dans leur
+# titre principal et n'ont aucun `##` au-dessus de leur tableau. Y ajouter une
+# seconde checklist telle quelle donnerait un titre qui ment sur le contenu.
+#
+# Deux retouches, aucune si le fichier est déjà au format à sections :
+#   1. un titre `##` inséré au-dessus du tableau existant
+#   2. le titre principal ramené à « OWASP » - mais UNIQUEMENT s'il est resté
+#      au caractère près celui que ce script avait écrit. Le motif est ancré
+#      des deux côtés et ne contient aucun joker : la moindre retouche de ta
+#      part le fait échouer, et ta version est conservée.
+#
+# Aucune ligne de tableau n'est lue ni réécrite : les colonnes remplies à la
+# main sont hors d'atteinte.
+# ----------------------------------------------------------------------------
+owasp_migrer() {
+  local fichier="$1" tmp titre=""
+
+  if grep -q '^## Web - ' "$fichier" || grep -q '^## Mobile - ' "$fichier"; then
+    return 0
+  fi
+
+  if grep -q '^| A01 ' "$fichier"; then
+    titre="## Web - OWASP Top 10:2025"
+  elif grep -q '^| M1 ' "$fichier"; then
+    titre="## Mobile - OWASP Mobile Top 10"
+  fi
+
+  if [ -n "$titre" ]; then
+    tmp=$(mktemp)
+    awk -v t="$titre" '
+      /^\| # \| Point / && !fait { print t; print ""; fait=1 }
+      { print }
+    ' "$fichier" > "$tmp"
+    mv "$tmp" "$fichier"
+  fi
+
+  # Titre principal ramené à « OWASP ». Comparaison d'égalité stricte sur la
+  # ligne 1, pas de motif : le titre n'est réécrit que s'il est resté au
+  # caractère près celui que ce script avait écrit - donc s'il n'y a rien de
+  # l'utilisateur à perdre. La moindre retouche, un accent, un tiret long, et
+  # sa version est conservée.
+  #
+  # En awk et non en `sed -i`, dont l'option diffère entre BSD (macOS, qui
+  # exige un argument) et GNU : le script n'appelle sed nulle part, et ne
+  # détecte donc aucun OS.
+  tmp=$(mktemp)
+  awk '
+    NR == 1 && ($0 == "# Sécurité - OWASP Top 10:2025" || $0 == "# Sécurité - OWASP Mobile Top 10") {
+      print "# Sécurité - OWASP"
+      next
+    }
+    { print }
+  ' "$fichier" > "$tmp"
+  mv "$tmp" "$fichier"
+}
+
+# Le référentiel visé par ce lancement. --mobile ne remplace plus rien : il
+# désigne simplement la checklist dont on veut s'assurer la présence.
+if [ "$MOBILE" = false ]; then
+  OWASP_NOM=web
+  OWASP_MARQ='^| A01 '
+else
+  OWASP_NOM=mobile
+  OWASP_MARQ='^| M1 '
+fi
+
+# Le squelette ne contient aucune checklist : en-tête, séparateur, notes. Les
+# sections viennent s'insérer entre l'en-tête et le séparateur.
+OWASP_NEUF=false
+if [ ! -f "$OWASP" ]; then
+  cat > "$OWASP" << EOF
+# Sécurité - OWASP
+
+Créé le $TODAY · Dernière revue : -
+
+> Se remplit **feature par feature**, pas au démarrage.
+> États : \`fait\` · \`non applicable\` · \`à faire\`
+
 ---
 
 ## Notes
 
-<!-- Exceptions assumées, points à revoir avant publication -->
+<!-- Exceptions assumées, points à revoir avant prod -->
 EOF
-  fi
-  CREATED_FILES+=("./docs/security/owasp.md")
-  echo "   ./docs/security/owasp.md - créé$([ "$MOBILE" = true ] && echo " (mobile)")"
+  CREATED_FILES+=("$OWASP")
+  OWASP_NEUF=true
+fi
+
+if grep -q "$OWASP_MARQ" "$OWASP"; then
+  echo "   $OWASP - checklist $OWASP_NOM déjà présente, conservée"
 else
-  echo "   ./docs/security/owasp.md - déjà présent, conservé"
+  # Fichier préexistant : on le photographie avant d'y toucher, pour que le
+  # rollback puisse le rendre à l'octet près.
+  if [ "$OWASP_NEUF" = false ]; then
+    snapshot "$OWASP"
+    owasp_migrer "$OWASP"
+  fi
+
+  OWASP_TMP=$(mktemp)
+  owasp_bloc "$OWASP_NOM" > "$OWASP_TMP"
+  owasp_inserer "$OWASP" "$OWASP_TMP"
+  rm -f "$OWASP_TMP"
+
+  if [ "$OWASP_NEUF" = true ]; then
+    echo "   $OWASP - créé (checklist $OWASP_NOM)"
+  else
+    echo "   $OWASP - checklist $OWASP_NOM ajoutée"
+  fi
 fi
 
 # ----------------------------------------------------------------------------
@@ -923,6 +1090,11 @@ else
     # Le .gitignore s'y ajoute s'il a été modifié sans avoir été créé (cas
     # d'un fichier préexistant dans un dossier sans dépôt).
     TO_ADD=(${CREATED_FILES[@]+"${CREATED_FILES[@]}"})
+    # Un fichier préexistant qu'on a enrichi (owasp.md) doit entrer dans le
+    # commit initial au même titre qu'un fichier créé.
+    for s in ${SNAPSHOTS[@]+"${SNAPSHOTS[@]}"}; do
+      TO_ADD+=("${s%%|*}")
+    done
     if [ "${#ADDED_GITIGNORE_ENTRIES[@]}" -gt 0 ] && [ -f ./.gitignore ]; then
       TO_ADD+=("./.gitignore")
     fi
