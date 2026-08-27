@@ -12,6 +12,55 @@ set -Eeuo pipefail
 # ============================================================================
 
 # ----------------------------------------------------------------------------
+# Où vit le script - et donc où vivent ses modèles
+#
+# BASH_SOURCE[0] contient le chemin d'appel, pas la cible : lancé via un lien
+# symbolique, dirname renverrait le dossier du lien, où templates/ n'existe
+# pas. La boucle suit les liens un par un - y compris en chaîne, et en
+# rattachant un lien relatif au dossier qui le contient.
+#
+# readlink nu, jamais readlink -f : l'option est une extension GNU, absente
+# des macOS anciens. Même famille de piège que sed -i, déjà bannie d'ici.
+# ----------------------------------------------------------------------------
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do
+  dir=$(cd -P "$(dirname "$src")" && pwd)
+  src=$(readlink "$src")
+  case "$src" in /*) ;; *) src="$dir/$src" ;; esac
+done
+SCRIPT_DIR=$(cd -P "$(dirname "$src")" && pwd)
+TEMPLATES="$SCRIPT_DIR/templates"
+
+# ----------------------------------------------------------------------------
+# rendre MODÈLE DESTINATION - copie un modèle en substituant ses marqueurs
+#
+# Substitution littérale via index/substr, et non gsub : dans un remplacement
+# awk, & désigne le motif trouvé. Un projet nommé « client & co » corromprait
+# la sortie - et la suite teste déjà les noms avec espaces, accents et
+# apostrophe.
+#
+# Les modèles sans marqueur passent ici sans dommage. Le ${{ }} des workflows
+# GitHub n'est pas touché : seuls {{PROJET}} et {{DATE}} sont reconnus.
+# ----------------------------------------------------------------------------
+rendre() {
+  awk -v projet="$PROJECT_NAME" -v jour="$TODAY" '
+    function remplacer(l, cible, valeur,   i, o) {
+      o = ""
+      while ((i = index(l, cible)) > 0) {
+        o = o substr(l, 1, i - 1) valeur
+        l = substr(l, i + length(cible))
+      }
+      return o l
+    }
+    {
+      l = remplacer($0, "{{PROJET}}", projet)
+      l = remplacer(l, "{{DATE}}", jour)
+      print l
+    }
+  ' "$1" > "$2"
+}
+
+# ----------------------------------------------------------------------------
 # État du rollback
 # Chaque création est enregistrée ici au fur et à mesure. En cas d'erreur,
 # rollback() se sert de ces listes pour défaire exactement ce qui a été fait -
@@ -172,6 +221,20 @@ if [ "$PWD" = "$HOME" ] || [ "$PWD" = "/" ]; then
   exit 1
 fi
 
+# ----------------------------------------------------------------------------
+# Second garde-fou : les modèles doivent être là
+#
+# Placé ici, avec le précédent et AVANT la moindre création : découvrir des
+# modèles manquants après avoir écrit trois fichiers reviendrait à déclencher
+# un rollback pour une erreur d'installation, pas d'exécution.
+# ----------------------------------------------------------------------------
+if [ ! -d "$TEMPLATES" ]; then
+  echo "⚠️  Modèles introuvables : $TEMPLATES"
+  echo "    Le script lit ses modèles dans templates/, à côté de lui."
+  echo "    Il doit rester dans son dépôt - un fichier copié seul ne suffit plus."
+  exit 1
+fi
+
 PROJECT_NAME=$(basename "$PWD")
 TODAY=$(date +%Y-%m-%d)
 
@@ -227,22 +290,7 @@ fi
 # maquette introduit une valeur absente (règle dans le CLAUDE.md global).
 # ----------------------------------------------------------------------------
 if [ ! -f ./design/contexte.md ]; then
-  cat > ./design/contexte.md << EOF
-# Contexte Design - $PROJECT_NAME
-
-## Design System
-- Couleurs :
-- Typographie :
-- Spacing :
-- Border radius :
-- Ombres :
-
-## Écrans produits
-- Aucun pour l'instant
-
-## Prochain écran prévu
--
-EOF
+  rendre "$TEMPLATES/design/contexte.md" ./design/contexte.md
   CREATED_FILES+=("./design/contexte.md")
   echo "   ./design/contexte.md - créé"
 else
@@ -278,17 +326,7 @@ if [ "$WITH_DOCS" = true ]; then
 # docs/README.md - index : dit quel fichier ouvrir et quand
 # ----------------------------------------------------------------------------
 if [ ! -f ./docs/README.md ]; then
-  cat > ./docs/README.md << EOF
-# Documentation - $PROJECT_NAME
-
-| Fichier | Quand l'ouvrir |
-|---|---|
-| \`architecture.md\` | Au démarrage, puis à chaque fin de phase |
-| \`security/owasp.md\` | À chaque feature touchant auth / données / entrées |
-| \`adr/\` | À chaque décision technique structurante |
-
-Créé le $TODAY
-EOF
+  rendre "$TEMPLATES/docs/README.md" ./docs/README.md
   CREATED_FILES+=("./docs/README.md")
   echo "   ./docs/README.md - créé"
 else
@@ -304,74 +342,7 @@ fi
 # pas la charge.
 # ----------------------------------------------------------------------------
 if [ ! -f ./docs/architecture.md ]; then
-  cat > ./docs/architecture.md << EOF
-# Architecture - les cinq piliers
-
-Créé le $TODAY · Dernière revue : -
-
-> Une réponse par pilier. « Non applicable » et « à décider » sont des
-> réponses valides - mais elles doivent être écrites.
-
----
-
-## 1. Fiabilité
-
-*Combien de temps l'appli a-t-elle le droit d'être indisponible ?
-Que se passe-t-il quand une dépendance externe tombe ?
-Comment on restaure, et depuis quoi ?*
-
-- **Exigence** (chiffrée) :
-- **Comment on y répond** (mécanisme + où dans le code) :
-- **Ce qu'on ne fait pas** :
-
----
-
-## 2. Sécurité
-
-*Qui a le droit de faire quoi ? Où sont les données sensibles ?
-Quelles contraintes réglementaires s'appliquent ?*
-
-- **Exigence** :
-- **Comment on y répond** :
-- **Ce qu'on ne fait pas** :
-
-> Détail des dix points de référence : voir \`security/owasp.md\`.
-
----
-
-## 3. Excellence opérationnelle
-
-*Comment je saurai que ça casse en prod, et en combien de temps ?
-Comment on déploie, et comment on revient en arrière ?
-Qui reprend ce code dans six mois, et qu'est-ce qui va le bloquer ?*
-
-- **Exigence** :
-- **Comment on y répond** :
-- **Ce qu'on ne fait pas** :
-
----
-
-## 4. Efficacité des performances
-
-*Combien d'utilisateurs et de données au lancement ? Dans un an ?
-Quel temps de réponse acceptable, et sur quel parcours ?
-Qu'est-ce qui casse en premier quand ça monte ?*
-
-- **Exigence** :
-- **Comment on y répond** :
-- **Ce qu'on ne fait pas** :
-
----
-
-## 5. Optimisation des coûts
-
-*Combien ça coûte par mois ? Qu'est-ce qui fait exploser la facture ?
-Quel est le budget, et qui le valide ?*
-
-- **Exigence** :
-- **Comment on y répond** :
-- **Ce qu'on ne fait pas** :
-EOF
+  rendre "$TEMPLATES/docs/architecture.md" ./docs/architecture.md
   CREATED_FILES+=("./docs/architecture.md")
   echo "   ./docs/architecture.md - créé"
 else
@@ -407,47 +378,9 @@ OWASP=./docs/security/owasp.md
 # ----------------------------------------------------------------------------
 owasp_bloc() {
   if [ "$1" = web ]; then
-    cat << 'WEBEOF'
-## Web - OWASP Top 10:2025
-
-> ⚠️ Vérifier la version en cours sur https://owasp.org/Top10/ avant tout
-> usage en livrable.
-
-| # | Point | État | Où c'est traité |
-|---|---|---|---|
-| A01 | Broken Access Control (inclut SSRF) | à faire | |
-| A02 | Security Misconfiguration | à faire | |
-| A03 | Software Supply Chain Failures | à faire | |
-| A04 | Cryptographic Failures | à faire | |
-| A05 | Injection | à faire | |
-| A06 | Insecure Design | à faire | |
-| A07 | Authentication Failures | à faire | |
-| A08 | Software or Data Integrity Failures | à faire | |
-| A09 | Security Logging & Alerting Failures | à faire | |
-| A10 | Mishandling of Exceptional Conditions | à faire | |
-
-WEBEOF
+    cat "$TEMPLATES/docs/security/owasp-web.md"
   else
-    cat << 'MOBEOF'
-## Mobile - OWASP Mobile Top 10
-
-> ⚠️ Vérifier la version en cours sur
-> https://owasp.org/www-project-mobile-top-10/ avant tout usage en livrable.
-
-| # | Point | État | Où c'est traité |
-|---|---|---|---|
-| M1 | Usage impropre des identifiants | à faire | |
-| M2 | Sécurité insuffisante de la chaîne d'approvisionnement | à faire | |
-| M3 | Authentification / autorisation non sécurisées | à faire | |
-| M4 | Validation d'entrée/sortie insuffisante | à faire | |
-| M5 | Communication non sécurisée | à faire | |
-| M6 | Contrôles de confidentialité insuffisants | à faire | |
-| M7 | Protection insuffisante du binaire | à faire | |
-| M8 | Mauvaise configuration de sécurité | à faire | |
-| M9 | Stockage de données non sécurisé | à faire | |
-| M10 | Cryptographie insuffisante | à faire | |
-
-MOBEOF
+    cat "$TEMPLATES/docs/security/owasp-mobile.md"
   fi
 }
 
@@ -548,20 +481,7 @@ fi
 # sections viennent s'insérer entre l'en-tête et le séparateur.
 OWASP_NEUF=false
 if [ ! -f "$OWASP" ]; then
-  cat > "$OWASP" << EOF
-# Sécurité - OWASP
-
-Créé le $TODAY · Dernière revue : -
-
-> Se remplit **feature par feature**, pas au démarrage.
-> États : \`fait\` · \`non applicable\` · \`à faire\`
-
----
-
-## Notes
-
-<!-- Exceptions assumées, points à revoir avant prod -->
-EOF
+  rendre "$TEMPLATES/docs/security/owasp-entete.md" "$OWASP"
   CREATED_FILES+=("$OWASP")
   OWASP_NEUF=true
 fi
@@ -593,29 +513,7 @@ fi
 # Quoté (<< 'EOF') : le contenu ne doit subir aucune substitution.
 # ----------------------------------------------------------------------------
 if [ ! -f ./docs/adr/0000-template.md ]; then
-  cat > ./docs/adr/0000-template.md << 'EOF'
-# NNNN - Titre de la décision
-
-- **Statut** : Proposé | Accepté | Remplacé par NNNN
-- **Date** : AAAA-MM-JJ
-
-## Contexte
-
-Quel problème se pose, et dans quelles contraintes. Les faits, pas la solution.
-
-## Décision
-
-Ce qu'on fait. Une phrase à l'indicatif : « On utilise X. »
-
-## Alternatives écartées
-
-Ce qu'on a envisagé et pourquoi non. C'est la section qui a le plus de valeur
-dans six mois.
-
-## Conséquences
-
-Ce que ça implique, y compris les inconvénients acceptés.
-EOF
+  rendre "$TEMPLATES/docs/adr/0000-template.md" ./docs/adr/0000-template.md
   CREATED_FILES+=("./docs/adr/0000-template.md")
   echo "   ./docs/adr/0000-template.md - créé"
 else
@@ -626,39 +524,7 @@ fi
 # docs/adr/0001 - amorce le dossier et sert d'exemple du format
 # ----------------------------------------------------------------------------
 if [ ! -f ./docs/adr/0001-utiliser-les-adr.md ]; then
-  cat > ./docs/adr/0001-utiliser-les-adr.md << EOF
-# 0001 - Tracer les décisions techniques dans des ADR
-
-- **Statut** : Accepté
-- **Date** : $TODAY
-
-## Contexte
-
-Les décisions techniques structurantes se prennent en cours de projet et se
-perdent. Six mois plus tard, personne - y compris soi-même - ne sait pourquoi
-telle option a été retenue plutôt qu'une autre, ni ce qui avait été écarté.
-
-## Décision
-
-Chaque décision technique structurante donne lieu à un fichier dans
-\`docs/adr/\`, nommé \`NNNN-titre-en-kebab-case.md\`, sur le modèle de
-\`0000-template.md\`.
-
-## Alternatives écartées
-
-- **Un fichier unique** - plus simple à parcourir, mais écrase l'historique
-  git, ne donne pas de référence stable citable, et devient illisible en
-  croissant. Compensé ici par le tableau récapitulatif du README.
-- **Ne rien tracer** - repose sur la mémoire, ne survit pas à un changement
-  d'équipe.
-
-## Conséquences
-
-- La numérotation ne recule jamais : on ne renumérote pas, on ne supprime pas.
-- Un ADR n'est pas modifié. Quand la décision change, on en écrit un nouveau
-  et l'ancien passe en « Remplacé par NNNN ».
-- Le tableau de \`README.md\` est mis à jour à chaque ajout.
-EOF
+  rendre "$TEMPLATES/docs/adr/0001-utiliser-les-adr.md" ./docs/adr/0001-utiliser-les-adr.md
   CREATED_FILES+=("./docs/adr/0001-utiliser-les-adr.md")
   echo "   ./docs/adr/0001-utiliser-les-adr.md - créé"
 else
@@ -671,15 +537,7 @@ fi
 # payer les coûts : un fichier par décision, un index pour les parcourir.
 # ----------------------------------------------------------------------------
 if [ ! -f ./docs/adr/README.md ]; then
-  cat > ./docs/adr/README.md << EOF
-# Décisions d'architecture (ADR)
-
-Une décision = un fichier. Voir \`0000-template.md\` pour le format.
-
-| # | Titre | Statut | Date |
-|---|---|---|---|
-| [0001](0001-utiliser-les-adr.md) | Tracer les décisions techniques dans des ADR | Accepté | $TODAY |
-EOF
+  rendre "$TEMPLATES/docs/adr/README.md" ./docs/adr/README.md
   CREATED_FILES+=("./docs/adr/README.md")
   echo "   ./docs/adr/README.md - créé"
 else
@@ -696,19 +554,7 @@ fi
 # GitHub/GitLab l'affichent automatiquement à cet emplacement.
 # ----------------------------------------------------------------------------
 if [ ! -f ./CHANGELOG.md ]; then
-  cat > ./CHANGELOG.md << EOF
-# Changelog
-
-Toutes les modifications notables de ce projet sont documentées ici.
-
-Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
-versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
-
-## [Non publié]
-
-### Ajouté
-- Structure initiale du projet ($TODAY)
-EOF
+  rendre "$TEMPLATES/CHANGELOG.md" ./CHANGELOG.md
   CREATED_FILES+=("./CHANGELOG.md")
   echo "   ./CHANGELOG.md - créé"
 else
@@ -755,27 +601,7 @@ fi
 # à un clone depuis Windows, où core.fileMode est désactivé.
 # ----------------------------------------------------------------------------
 if [ ! -f ./.ci/check-changelog.sh ]; then
-  cat > ./.ci/check-changelog.sh << 'CHECKEOF'
-#!/usr/bin/env bash
-set -Eeuo pipefail
-# Vérifie que CHANGELOG.md fait partie des fichiers modifiés par la PR/MR.
-#
-# Usage : bash .ci/check-changelog.sh <base>
-#   base = branche cible (GitHub) ou base de fusion (GitLab)
-#
-# En local, avant de pousser :  bash .ci/check-changelog.sh main
-
-BASE="${1:?usage: check-changelog.sh <base>}"
-BASE_SHA=$(git merge-base "$BASE" HEAD)
-
-if git diff --name-only "$BASE_SHA" HEAD | grep -qx 'CHANGELOG.md'; then
-  echo "✅ CHANGELOG.md mis à jour"
-else
-  echo "❌ CHANGELOG.md non modifié."
-  echo "   Ajoute une entrée sous [Non publié], ou pose le label skip-changelog."
-  exit 1
-fi
-CHECKEOF
+  rendre "$TEMPLATES/.ci/check-changelog.sh" ./.ci/check-changelog.sh
   CREATED_FILES+=("./.ci/check-changelog.sh")
   echo "   ./.ci/check-changelog.sh - créé"
 else
@@ -803,21 +629,7 @@ if [ "$GITLAB_DIR_CREATED" = true ]; then
 fi
 
 if [ ! -f ./.gitlab/merge_request_templates/Default.md ]; then
-  cat > ./.gitlab/merge_request_templates/Default.md << 'MREOF'
-## Changements
-
-<!-- Ce que fait cette MR, en une ou deux phrases. -->
-
-## Checklist
-
-- [ ] `CHANGELOG.md` : une entrée sous `[Non publié]`
-- [ ] `docs/adr/` : un ADR si une décision structurante a été prise
-- [ ] `docs/security/owasp.md` : ligne à jour si auth / données / entrées
-- [ ] `design/contexte.md` : à jour si une valeur de design a été introduite
-
-<!-- MR sans impact fonctionnel (typo, CI) : pose le label skip-changelog,
-     la vérification automatique sera ignorée. -->
-MREOF
+  rendre "$TEMPLATES/.gitlab/merge_request_templates/Default.md" ./.gitlab/merge_request_templates/Default.md
   CREATED_FILES+=("./.gitlab/merge_request_templates/Default.md")
   echo "   ./.gitlab/merge_request_templates/Default.md - créé"
 else
@@ -836,24 +648,7 @@ fi
 # Settings > Merge requests > Merge checks.
 # ----------------------------------------------------------------------------
 if [ ! -f ./.gitlab-ci.yml ]; then
-  cat > ./.gitlab-ci.yml << 'CIEOF'
-verifie:changelog:
-  stage: test
-  image: alpine:latest
-  variables:
-    GIT_DEPTH: 0
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-  before_script:
-    - apk add --no-cache git bash
-  script:
-    - |
-      if echo "$CI_MERGE_REQUEST_LABELS" | tr ',' '\n' | grep -qx 'skip-changelog'; then
-        echo "Label skip-changelog present - verification ignoree."
-        exit 0
-      fi
-      bash .ci/check-changelog.sh "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
-CIEOF
+  rendre "$TEMPLATES/.gitlab-ci.yml" ./.gitlab-ci.yml
   CREATED_FILES+=("./.gitlab-ci.yml")
   echo "   ./.gitlab-ci.yml - créé"
 else
@@ -878,21 +673,7 @@ if [ "$GITHUB_DIR_CREATED" = true ]; then
 fi
 
 if [ ! -f ./.github/pull_request_template.md ]; then
-  cat > ./.github/pull_request_template.md << 'PREOF'
-## Changements
-
-<!-- Ce que fait cette PR, en une ou deux phrases. -->
-
-## Checklist
-
-- [ ] `CHANGELOG.md` : une entrée sous `[Non publié]`
-- [ ] `docs/adr/` : un ADR si une décision structurante a été prise
-- [ ] `docs/security/owasp.md` : ligne à jour si auth / données / entrées
-- [ ] `design/contexte.md` : à jour si une valeur de design a été introduite
-
-<!-- PR sans impact fonctionnel (typo, CI) : pose le label skip-changelog,
-     la vérification automatique sera ignorée. -->
-PREOF
+  rendre "$TEMPLATES/.github/pull_request_template.md" ./.github/pull_request_template.md
   CREATED_FILES+=("./.github/pull_request_template.md")
   echo "   ./.github/pull_request_template.md - créé"
 else
@@ -907,25 +688,7 @@ fi
 # Settings > Branches > règle de protection.
 # ----------------------------------------------------------------------------
 if [ ! -f ./.github/workflows/changelog.yml ]; then
-  cat > ./.github/workflows/changelog.yml << 'WFEOF'
-name: changelog
-
-on:
-  pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
-
-jobs:
-  verifie:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: CHANGELOG.md modifie ?
-        if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
-        run: bash .ci/check-changelog.sh "origin/${{ github.base_ref }}"
-WFEOF
+  rendre "$TEMPLATES/.github/workflows/changelog.yml" ./.github/workflows/changelog.yml
   CREATED_FILES+=("./.github/workflows/changelog.yml")
   echo "   ./.github/workflows/changelog.yml - créé"
 else
@@ -947,26 +710,7 @@ fi  # fin protection CHANGELOG
 # Le README ci-dessous est un pense-bête local, lui aussi non versionné.
 # ----------------------------------------------------------------------------
 if [ ! -f ./brief/README.md ]; then
-  cat > ./brief/README.md << EOF
-# Brief - $PROJECT_NAME
-
-Documents fournis par le client. **Non versionné**, ne quitte pas cette machine.
-
-- Cahier des charges, spécifications
-- Maquettes et chartes reçues
-- Comptes rendus de réunion, échanges de cadrage
-- Accès et exports de l'existant (hors identifiants)
-
-Ce qui est produit à partir de ces documents va dans \`docs/\`, qui lui est
-versionné.
-
-> Pas de secrets ici : identifiants, clés d'API et accès serveur passent par
-> un gestionnaire de mots de passe, pas par un fichier.
->
-> Ce dossier n'est pas sauvegardé par git. Prévoir une copie ailleurs.
-
-Créé le $TODAY
-EOF
+  rendre "$TEMPLATES/brief/README.md" ./brief/README.md
   CREATED_FILES+=("./brief/README.md")
   echo "   ./brief/README.md - créé"
 else

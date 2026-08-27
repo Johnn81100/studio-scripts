@@ -149,6 +149,43 @@ La seconde repose sur une comparaison d'égalité stricte, sans motif ni joker :
 
 Avant toute modification d'un `owasp.md` préexistant, une copie est prise : un échec le restaure à l'octet près.
 
+## Les modèles
+
+Le contenu généré vit dans `templates/`, à côté du script. Une seule règle à retenir :
+
+**Le chemin du modèle est le chemin généré.**
+
+```
+templates/docs/architecture.md   ->  docs/architecture.md
+templates/.github/workflows/…    ->  .github/workflows/…
+templates/.gitlab-ci.yml         ->  .gitlab-ci.yml
+```
+
+Pas de table de correspondance à consulter, et un test statique interdit toute dérive.
+
+L'unique exception est `docs/security/owasp-*.md` : trois fragments — un en-tête et deux référentiels — assemblés en un seul `owasp.md`. Ils sont rangés là où ce fichier atterrit.
+
+### Les marqueurs
+
+Deux, et deux seulement :
+
+| Marqueur | Remplacé par |
+|---|---|
+| `{{PROJET}}` | Le nom du dossier courant |
+| `{{DATE}}` | La date du jour, `AAAA-MM-JJ` |
+
+La substitution est **littérale** (`index`/`substr` en awk, pas `gsub`) : dans un remplacement awk, `&` désigne le motif trouvé, et un projet nommé `client & co` produirait une sortie corrompue. Un test couvre ce cas.
+
+Le `${{ }}` des workflows GitHub n'est pas touché — seuls les deux marqueurs ci-dessus sont reconnus.
+
+### Le script doit rester dans son dépôt
+
+Il lit ses modèles à côté de lui. Un `init-project.sh` copié seul refuse de démarrer, avec un message explicite et sans rien créer.
+
+L'appel par lien symbolique fonctionne : le script suit les liens jusqu'à sa vraie position avant de chercher `templates/`.
+
+> `templates/.github/workflows/` n'est pas exécuté par GitHub Actions : seul le `.github/workflows/` **à la racine** du dépôt l'est.
+
 ## Ce que le script ne fait pas
 
 - **Aucun remote, aucun push.** Le commit initial reste local. Créer le dépôt distant et le lier est une décision qui t'appartient.
@@ -227,6 +264,14 @@ Un alias n'existe que dans un shell bash interactif. Depuis un script, depuis Po
 bash ~/Studio/studio-scripts/init-project.sh
 ```
 
+Un lien symbolique fonctionne aussi, si tu préfères `~/bin` au `.bashrc` :
+
+```bash
+ln -s ~/Studio/studio-scripts/init-project.sh ~/bin/init-project
+```
+
+Le script suit les liens jusqu'à sa vraie position avant de chercher ses modèles, et reste disponible hors shell interactif.
+
 ## Après avoir modifié le script
 
 Dans cet ordre, depuis le dépôt :
@@ -240,7 +285,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh
 
-# 3. Suite de tests - 131 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 138 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert
@@ -256,8 +301,11 @@ La suite de tests se termine par un décompte et sort en code 1 si un cas échou
 
 Un échec ne dit pas de quel côté est l'erreur : le script peut être en cause, le test aussi. Vérifier l'assertion avant de modifier le script.
 
-### Après une modification du contenu généré
+### Après une modification d'un modèle
 
+Les modèles vivent dans `templates/`, plus dans le script — voir [Les modèles](#les-modèles). Modifier le contenu généré ne demande plus de toucher au bash.
+
+En revanche, certains tests vérifient ce contenu : nombre de piliers, lignes du tableau OWASP, absence de techno codée en dur. Ajouter un pilier ou une ligne OWASP demande toujours de mettre à jour l'assertion correspondante dans `test-init-project.sh`.
 Les templates sont dans des heredocs. Certains tests vérifient leur contenu - nombre de piliers, lignes du tableau OWASP, absence de techno codée en dur. Ajouter un pilier ou une ligne OWASP demande de mettre à jour l'assertion correspondante dans `test-init-project.sh`.
 
 ## Tester une modification sans commiter
