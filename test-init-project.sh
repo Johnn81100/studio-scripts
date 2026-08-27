@@ -97,7 +97,7 @@ bash "$SCRIPT" >/dev/null 2>&1
 grep -q "MODIFIÉ PAR L'UTILISATEUR" docs/architecture.md && ok "2e run : architecture.md non écrasé" || ko "architecture.md écrasé"
 grep -q "note perso" design/contexte.md && ok "2e run : contexte.md non écrasé" || ko "contexte.md écrasé"
 grep -q '\[1.0.0\]' CHANGELOG.md && ok "2e run : CHANGELOG.md non écrasé" || ko "CHANGELOG.md écrasé"
-check "2e run : pas de doublon .gitignore" "$(wc -l < .gitignore)" "2"
+check "2e run : pas de doublon .gitignore" "$(wc -l < .gitignore)" "3"
 
 fresh idem-variante && bash "$SCRIPT" >/dev/null 2>&1
 bash "$SCRIPT" --mobile >/dev/null 2>&1
@@ -119,7 +119,7 @@ bash "$SCRIPT" >/dev/null 2>&1
 fresh pre-gitignore && printf 'node_modules/\n*.log\n' > .gitignore
 bash "$SCRIPT" >/dev/null 2>&1
 grep -qx 'node_modules/' .gitignore && ok ".gitignore préexistant : lignes conservées" || ko "lignes perdues"
-check ".gitignore : 2 entrées ajoutées" "$(wc -l < .gitignore)" "4"
+check ".gitignore : 3 entrées ajoutées" "$(wc -l < .gitignore)" "5"
 
 fresh pre-claude-ignore && printf '.claude/\n' > .gitignore
 bash "$SCRIPT" >/dev/null 2>&1

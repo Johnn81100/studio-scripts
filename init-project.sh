@@ -590,6 +590,7 @@ fi
 # Ne sont ignorés que les fichiers personnels ou qui ne t'appartiennent pas :
 #   - brief/                      -> documents client, ne quittent pas la machine
 #   - .claude/settings.local.json -> permissions perso, écrit par Claude Code
+#   - .graft/                     -> cache d'index de Graft, reconstructible
 #
 # Volontairement PAS ignorés :
 #   - design/maquettes/  → sorties d'Alexis, non reproductibles à l'identique,
@@ -605,7 +606,7 @@ if [ ! -f ./.gitignore ]; then
   CREATED_FILES+=("./.gitignore")
 fi
 
-for entry in "brief/" ".claude/settings.local.json"; do
+for entry in "brief/" ".claude/settings.local.json" ".graft/"; do
   if ! grep -qxF "$entry" ./.gitignore; then
     echo "$entry" >> ./.gitignore
     ADDED_GITIGNORE_ENTRIES+=("$entry")
@@ -631,6 +632,7 @@ echo "   ./design/maquettes/  - maquettes HTML (commitées)"
 echo "   ./brief/             - documents client (ignorés par git)"
 echo "   ./.claude/           - config, skills et agents (commité)"
 echo "   ./.claude/settings.local.json - perso (ignoré par git)"
+echo "   ./.graft/            - cache d'index Graft (ignoré par git)"
 if [ "$WITH_DOCS" = true ]; then
   echo "   ./docs/architecture.md   - les cinq piliers, à remplir au démarrage"
   echo "   ./docs/security/owasp.md - checklist, à remplir feature par feature"
