@@ -229,8 +229,11 @@ git ls-files | grep -q 'brief/' && ko "brief/ présent dans le commit" || ok "br
 [ -f brief/README.md ] && ok "brief/README.md sur le disque malgré l'ignore" || ko "brief/README.md absent"
 
 # git add ciblé : les fichiers étrangers ne doivent pas entrer dans le commit
+# Le .env porte une valeur volontairement factice : l'assertion ne regarde que
+# les noms de fichiers, jamais leur contenu. Pas de chaîne évoquant un secret
+# ici - elle ferait réagir un scanner et arrêterait un relecteur pour rien.
 fresh git-etrangers
-echo "TOKEN=secret" > .env; echo "brouillon" > notes.txt
+echo "CLE=valeur-bidon" > .env; echo "brouillon" > notes.txt
 mkdir -p src && echo "x" > src/vieux.js
 bash "$SCRIPT" >/dev/null 2>&1
 git ls-files | grep -qE '\.env|notes\.txt|vieux\.js' && ko "fichier étranger commité" || ok "aucun fichier étranger commité"
