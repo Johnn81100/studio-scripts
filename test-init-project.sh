@@ -6,20 +6,16 @@
 #
 # Chaque test part d'un dossier neuf sous /tmp. Aucun effet sur tes projets.
 # ============================================================================
-
-# shellcheck disable=SC2015,SC2016
-#
-# SC2015 - « A && B || C n'est pas un if-then-else ». Exact dans le cas
-#   général : si B échoue, C part alors que A était vrai. Ici B vaut toujours
-#   `ok` ou `ko`, deux fonctions qui se terminent par un echo et ne peuvent
-#   donc pas échouer. Soixante remarques sans objet, qui noyaient de vraies
-#   trouvailles - dont un appel à sed passé inaperçu dans ce fichier.
-#
-#   Contrepartie assumée : un futur `commande_qui_peut_echouer && ok || ko`
-#   serait un vrai piège, et il ne sera plus signalé. Écrire les assertions
-#   avec une condition qui ne fait rien d'autre que tester.
+# shellcheck disable=SC2016
 #
 # SC2016 - « les expressions ne s'étendent pas dans des quotes simples ».
+#   C'est le but : ce sont des motifs grep qui doivent rester littéraux.
+#
+# SC2015 n'est plus désactivé : les assertions sont écrites en if/then/else
+# et non en `A && ok || ko`. Ce n'est pas qu'une affaire de linter - la forme
+# && || perdait ses tests dès qu'une condition contenait un pipe, cas où le
+# `ok` partait dans le pipe au lieu de s'afficher. La forme if garde aussi
+# deux messages distincts, succès et échec.
 #   C'est le but : ce sont des motifs grep qui doivent rester littéraux.
 
 SCRIPT="${1:-}"
@@ -57,13 +53,13 @@ export GIT_COMMITTER_NAME="Test" GIT_COMMITTER_EMAIL="t@t.t"
 echo "════════════════════════════════════════════════════════"
 echo " 1. ANALYSE STATIQUE"
 echo "════════════════════════════════════════════════════════"
-bash -n "$SCRIPT" 2>/dev/null && ok "syntaxe bash valide" || ko "syntaxe bash"
+if bash -n "$SCRIPT" 2>/dev/null; then ok "syntaxe bash valide"; else ko "syntaxe bash"; fi
 if command -v shellcheck >/dev/null 2>&1; then
-  shellcheck "$SCRIPT" >/dev/null 2>&1 && ok "shellcheck sans avertissement" || ko "shellcheck"
+  if shellcheck "$SCRIPT" >/dev/null 2>&1; then ok "shellcheck sans avertissement"; else ko "shellcheck"; fi
 else
   echo "  – shellcheck non installé, test sauté"
 fi
-grep -q 'set -Eeuo pipefail' "$SCRIPT" && ok "set -Eeuo pipefail présent" || ko "flags set manquants"
+if grep -q 'set -Eeuo pipefail' "$SCRIPT"; then ok "set -Eeuo pipefail présent"; else ko "flags set manquants"; fi
 # La portabilité annoncée repose sur l'absence de sed : son option -i n'a pas
 # la même syntaxe sur BSD (macOS) et GNU. La règle vaut pour les trois
 # fichiers du dépôt, pas seulement pour le script - un appel avait réussi à
@@ -81,9 +77,9 @@ for f in "$SCRIPT" "$DEPOT/test-init-project.sh" "$DEPOT/changelog.sh"; do
     fautifs="$fautifs $(basename "$f")"
   fi
 done
-[ -z "$fautifs" ] && ok "aucun appel à sed dans les trois scripts" || ko "appel à sed :$fautifs (portabilité BSD/GNU rompue)"   # exempt-portabilite
-grep -qE '^trap .*rollback.*ERR' "$SCRIPT" && ok "trap ERR déclaré" || ko "trap ERR absent"
-grep -qF 'rollback $LINENO "$BASH_COMMAND"' "$SCRIPT" && ok "trap ERR transmet ligne et commande" || ko "trap ERR sans diagnostic de cause"
+if [ -z "$fautifs" ]; then ok "aucun appel à sed dans les trois scripts"; else ko "appel à sed :$fautifs (portabilité BSD/GNU rompue)"; fi   # exempt-portabilite
+if grep -qE '^trap .*rollback.*ERR' "$SCRIPT"; then ok "trap ERR déclaré"; else ko "trap ERR absent"; fi
+if grep -qF 'rollback $LINENO "$BASH_COMMAND"' "$SCRIPT"; then ok "trap ERR transmet ligne et commande"; else ko "trap ERR sans diagnostic de cause"; fi
 
 echo ""
 echo "════════════════════════════════════════════════════════"
@@ -91,7 +87,7 @@ echo " 1bis. MODÈLES ET RÉSOLUTION DE CHEMIN"
 echo "════════════════════════════════════════════════════════"
 
 SCRIPT_ABS=$(cd -P "$(dirname "$SCRIPT")" && pwd)/$(basename "$SCRIPT")
-[ -d "$(dirname "$SCRIPT_ABS")/templates" ] && ok "templates/ présent à côté du script" || ko "templates/ manquant"
+if [ -d "$(dirname "$SCRIPT_ABS")/templates" ]; then ok "templates/ présent à côté du script"; else ko "templates/ manquant"; fi
 
 # Chemin du modèle = chemin généré. C'est ce qui rend l'arborescence lisible
 # sans table de correspondance : templates/docs/architecture.md produit
@@ -117,8 +113,8 @@ fresh tpl-absents
 cp "$SCRIPT_ABS" ./copie-seule.sh
 out=$(bash ./copie-seule.sh 2>&1); rc=$?
 check "modèles absents : code retour 1" "$rc" "1"
-echo "$out" | grep -q "Modèles introuvables" && ok "modèles absents : message explicite" || ko "message absent"
-[ ! -d design ] && ok "modèles absents : rien créé" || ko "des fichiers ont été créés"
+if echo "$out" | grep -q "Modèles introuvables"; then ok "modèles absents : message explicite"; else ko "message absent"; fi
+if [ ! -d design ]; then ok "modèles absents : rien créé"; else ko "des fichiers ont été créés"; fi
 
 # Appel via un lien symbolique : BASH_SOURCE donne le chemin du lien, pas la
 # cible. Sans la boucle de résolution, templates/ serait cherché à côté du
@@ -127,7 +123,7 @@ fresh tpl-symlink
 mkdir -p bin
 if ln -s "$SCRIPT_ABS" bin/lien 2>/dev/null && [ -L bin/lien ]; then
   bash bin/lien >/dev/null 2>&1
-  [ -f design/contexte.md ] && ok "appel par symlink : modèles résolus" || ko "symlink : modèles introuvables"
+  if [ -f design/contexte.md ]; then ok "appel par symlink : modèles résolus"; else ko "symlink : modèles introuvables"; fi
 else
   echo "  – liens symboliques indisponibles, test sauté"
 fi
@@ -138,33 +134,33 @@ echo " 2. OPTIONS"
 echo "════════════════════════════════════════════════════════"
 
 fresh opt-defaut && bash "$SCRIPT" >/dev/null 2>&1
-[ -f docs/architecture.md ] && ok "défaut : docs/ créé" || ko "défaut : docs/ manquant"
-grep -q "Top 10:2025" docs/security/owasp.md && ok "défaut : variante web" || ko "défaut : mauvaise variante"
+if [ -f docs/architecture.md ]; then ok "défaut : docs/ créé"; else ko "défaut : docs/ manquant"; fi
+if grep -q "Top 10:2025" docs/security/owasp.md; then ok "défaut : variante web"; else ko "défaut : mauvaise variante"; fi
 
 fresh opt-mobile && bash "$SCRIPT" --mobile >/dev/null 2>&1
-grep -q "Mobile Top 10" docs/security/owasp.md && ok "--mobile : variante mobile" || ko "--mobile : mauvaise variante"
+if grep -q "Mobile Top 10" docs/security/owasp.md; then ok "--mobile : variante mobile"; else ko "--mobile : mauvaise variante"; fi
 
 fresh opt-nodocs && bash "$SCRIPT" --no-docs >/dev/null 2>&1
-[ ! -d docs ] && ok "--no-docs : aucun docs/" || ko "--no-docs : docs/ créé quand même"
-[ -d design/maquettes ] && ok "--no-docs : design/ créé quand même" || ko "--no-docs : design/ manquant"
-[ ! -d design/exports ] && ok "design/exports/ supprimé du script" || ko "design/exports/ encore créé"
-[ ! -f CHANGELOG.md ] && ok "--no-docs : aucun CHANGELOG.md" || ko "--no-docs : CHANGELOG.md créé quand même"
+if [ ! -d docs ]; then ok "--no-docs : aucun docs/"; else ko "--no-docs : docs/ créé quand même"; fi
+if [ -d design/maquettes ]; then ok "--no-docs : design/ créé quand même"; else ko "--no-docs : design/ manquant"; fi
+if [ ! -d design/exports ]; then ok "design/exports/ supprimé du script"; else ko "design/exports/ encore créé"; fi
+if [ ! -f CHANGELOG.md ]; then ok "--no-docs : aucun CHANGELOG.md"; else ko "--no-docs : CHANGELOG.md créé quand même"; fi
 
 fresh opt-combo && bash "$SCRIPT" --mobile --no-docs >/dev/null 2>&1
 fresh opt-combo-msg; out=$(bash "$SCRIPT" --mobile --no-docs 2>&1)
-echo "$out" | grep -q -- "--mobile ignoré" && ok "--mobile --no-docs : ignoré signalé" || ko "combinaison sans objet non signalée"
+if echo "$out" | grep -q -- "--mobile ignoré"; then ok "--mobile --no-docs : ignoré signalé"; else ko "combinaison sans objet non signalée"; fi
 fresh opt-nodocs-msg; out=$(bash "$SCRIPT" --no-docs 2>&1)
-echo "$out" | grep -q -- "--mobile ignoré" && ko "avertissement à tort sur --no-docs seul" || ok "--no-docs seul : aucun avertissement"
-[ ! -d docs ] && ok "--mobile --no-docs : combinaison acceptée" || ko "combinaison refusée"
+if echo "$out" | grep -q -- "--mobile ignoré"; then ko "avertissement à tort sur --no-docs seul"; else ok "--no-docs seul : aucun avertissement"; fi
+if [ ! -d docs ]; then ok "--mobile --no-docs : combinaison acceptée"; else ko "combinaison refusée"; fi
 
 fresh opt-inverse && bash "$SCRIPT" --no-docs --mobile >/dev/null 2>&1
-[ ! -d docs ] && ok "ordre des options indifférent" || ko "ordre des options significatif"
+if [ ! -d docs ]; then ok "ordre des options indifférent"; else ko "ordre des options significatif"; fi
 
 fresh opt-inconnue
 out=$(bash "$SCRIPT" --nawak 2>&1); rc=$?
 check "option inconnue : code retour 1" "$rc" "1"
-echo "$out" | grep -q "Option inconnue" && ok "option inconnue : message clair" || ko "message absent"
-[ ! -d design ] && ok "option inconnue : rien créé" || ko "option inconnue : fichiers créés"
+if echo "$out" | grep -q "Option inconnue"; then ok "option inconnue : message clair"; else ko "message absent"; fi
+if [ ! -d design ]; then ok "option inconnue : rien créé"; else ko "option inconnue : fichiers créés"; fi
 
 echo ""
 echo "════════════════════════════════════════════════════════"
@@ -186,15 +182,15 @@ echo "MODIFIÉ PAR L'UTILISATEUR" >> docs/architecture.md
 echo "note perso" >> design/contexte.md
 echo "## [1.0.0] - $(date +%Y-%m-%d)" >> CHANGELOG.md
 bash "$SCRIPT" >/dev/null 2>&1
-grep -q "MODIFIÉ PAR L'UTILISATEUR" docs/architecture.md && ok "2e run : architecture.md non écrasé" || ko "architecture.md écrasé"
-grep -q "note perso" design/contexte.md && ok "2e run : contexte.md non écrasé" || ko "contexte.md écrasé"
-grep -q '\[1.0.0\]' CHANGELOG.md && ok "2e run : CHANGELOG.md non écrasé" || ko "CHANGELOG.md écrasé"
+if grep -q "MODIFIÉ PAR L'UTILISATEUR" docs/architecture.md; then ok "2e run : architecture.md non écrasé"; else ko "architecture.md écrasé"; fi
+if grep -q "note perso" design/contexte.md; then ok "2e run : contexte.md non écrasé"; else ko "contexte.md écrasé"; fi
+if grep -q '\[1.0.0\]' CHANGELOG.md; then ok "2e run : CHANGELOG.md non écrasé"; else ko "CHANGELOG.md écrasé"; fi
 check "2e run : pas de doublon .gitignore" "$(wc -l < .gitignore | tr -d ' ')" "3"
 
 fresh idem-variante && bash "$SCRIPT" >/dev/null 2>&1
 bash "$SCRIPT" --mobile >/dev/null 2>&1
-grep -q "Top 10:2025" docs/security/owasp.md && ok "relance --mobile : checklist web conservée" || ko "owasp.md écrasé par la variante"
-grep -q "Mobile Top 10" docs/security/owasp.md && ok "relance --mobile : checklist mobile ajoutée" || ko "mobile non ajouté sur fichier existant"
+if grep -q "Top 10:2025" docs/security/owasp.md; then ok "relance --mobile : checklist web conservée"; else ko "owasp.md écrasé par la variante"; fi
+if grep -q "Mobile Top 10" docs/security/owasp.md; then ok "relance --mobile : checklist mobile ajoutée"; else ko "mobile non ajouté sur fichier existant"; fi
 
 echo ""
 echo "════════════════════════════════════════════════════════"
@@ -203,28 +199,28 @@ echo "════════════════════════�
 
 fresh pre-design && mkdir -p design && echo "garder" > design/perso.txt
 bash "$SCRIPT" >/dev/null 2>&1
-[ -f design/perso.txt ] && ok "design/ préexistant : contenu préservé" || ko "contenu de design/ perdu"
+if [ -f design/perso.txt ]; then ok "design/ préexistant : contenu préservé"; else ko "contenu de design/ perdu"; fi
 
 fresh pre-docs && mkdir -p docs && echo "garder" > docs/perso.md
 bash "$SCRIPT" >/dev/null 2>&1
-[ -f docs/perso.md ] && ok "docs/ préexistant : contenu préservé" || ko "contenu de docs/ perdu"
+if [ -f docs/perso.md ]; then ok "docs/ préexistant : contenu préservé"; else ko "contenu de docs/ perdu"; fi
 
 fresh pre-gitignore && printf 'node_modules/\n*.log\n' > .gitignore
 bash "$SCRIPT" >/dev/null 2>&1
-grep -qx 'node_modules/' .gitignore && ok ".gitignore préexistant : lignes conservées" || ko "lignes perdues"
+if grep -qx 'node_modules/' .gitignore; then ok ".gitignore préexistant : lignes conservées"; else ko "lignes perdues"; fi
 check ".gitignore : 3 entrées ajoutées" "$(wc -l < .gitignore | tr -d ' ')" "5"
 
 fresh pre-claude-ignore && printf '.claude/\n' > .gitignore
 bash "$SCRIPT" >/dev/null 2>&1
-grep -qx '.claude/settings.local.json' .gitignore && ok "grep -x : pas de faux positif sur .claude/" || ko "entrée non ajoutée (bug -x)"
-[ -d .git ] && ok ".gitignore couvrant un fichier créé : pas de rollback" || ko "rollback déclenché (git add sur chemin ignoré)"
-git ls-files | grep -q '.claude/settings.json' && ko "fichier ignoré commité de force" || ok "fichier ignoré écarté du commit"
+if grep -qx '.claude/settings.local.json' .gitignore; then ok "grep -x : pas de faux positif sur .claude/"; else ko "entrée non ajoutée (bug -x)"; fi
+if [ -d .git ]; then ok ".gitignore couvrant un fichier créé : pas de rollback"; else ko "rollback déclenché (git add sur chemin ignoré)"; fi
+if git ls-files | grep -q '.claude/settings.json'; then ko "fichier ignoré commité de force"; else ok "fichier ignoré écarté du commit"; fi
 
 fresh pre-claude-dir && mkdir -p .claude/skills && echo "skill" > .claude/skills/test.md
 bash "$SCRIPT" >/dev/null 2>&1
-[ -f .claude/skills/test.md ] && ok ".claude/ préexistant : skills préservés" || ko "skills perdus"
-git ls-files | grep -q '.claude/skills/test.md' && ko "skills préexistants commités (add non ciblé)" || ok "skills préexistants laissés non suivis"
-git check-ignore -q .claude/skills/test.md && ko "skills ignorés par git (mauvais)" || ok "skills non ignorés, prêts à être ajoutés"
+if [ -f .claude/skills/test.md ]; then ok ".claude/ préexistant : skills préservés"; else ko "skills perdus"; fi
+if git ls-files | grep -q '.claude/skills/test.md'; then ko "skills préexistants commités (add non ciblé)"; else ok "skills préexistants laissés non suivis"; fi
+if git check-ignore -q .claude/skills/test.md; then ko "skills ignorés par git (mauvais)"; else ok "skills non ignorés, prêts à être ajoutés"; fi
 
 fresh pre-git && git init -q . && echo x > fichier.txt && git add . && git commit -qm "existant"
 bash "$SCRIPT" >/dev/null 2>&1
@@ -252,11 +248,11 @@ fail_run() {
 }
 
 fresh rb-vierge && fail_run
-[ ! -d design ] && ok "rollback : design/ supprimé" || ko "design/ subsiste"
-[ ! -d docs ]   && ok "rollback : docs/ supprimé"   || ko "docs/ subsiste"
-[ ! -d .claude ]&& ok "rollback : .claude/ supprimé"|| ko ".claude/ subsiste"
-[ ! -d .git ]   && ok "rollback : .git supprimé"    || ko ".git subsiste"
-[ ! -f .gitignore ] && ok "rollback : .gitignore supprimé" || ko ".gitignore subsiste"
+if [ ! -d design ]; then ok "rollback : design/ supprimé"; else ko "design/ subsiste"; fi
+if [ ! -d docs ]  ; then ok "rollback : docs/ supprimé"  ; else ko "docs/ subsiste"; fi
+if [ ! -d .claude ]; then ok "rollback : .claude/ supprimé"; else ko ".claude/ subsiste"; fi
+if [ ! -d .git ]  ; then ok "rollback : .git supprimé"   ; else ko ".git subsiste"; fi
+if [ ! -f .gitignore ]; then ok "rollback : .gitignore supprimé"; else ko ".gitignore subsiste"; fi
 
 fresh rb-pre-gitignore && printf 'node_modules/\n.claude/\n' > .gitignore
 before=$(cat .gitignore); fail_run
@@ -264,11 +260,11 @@ check "rollback : .gitignore restauré à l'identique" "$(cat .gitignore)" "$bef
 
 fresh rb-pre-docs && mkdir -p docs && echo "garder" > docs/perso.md
 fail_run
-[ -f docs/perso.md ] && ok "rollback : docs/ préexistant intact" || ko "docs/ préexistant détruit"
-[ ! -d docs/adr ] && ok "rollback : docs/adr/ nettoyé" || ko "docs/adr/ subsiste"
+if [ -f docs/perso.md ]; then ok "rollback : docs/ préexistant intact"; else ko "docs/ préexistant détruit"; fi
+if [ ! -d docs/adr ]; then ok "rollback : docs/adr/ nettoyé"; else ko "docs/adr/ subsiste"; fi
 
 fresh rb-nodocs && fail_run --no-docs
-[ ! -d design ] && ok "rollback --no-docs : cohérent" || ko "rollback --no-docs incomplet"
+if [ ! -d design ]; then ok "rollback --no-docs : cohérent"; else ko "rollback --no-docs incomplet"; fi
 
 echo ""
 echo "════════════════════════════════════════════════════════"
@@ -276,20 +272,23 @@ echo " 7. CARACTÈRES SPÉCIAUX DANS LE NOM DU PROJET"
 echo "════════════════════════════════════════════════════════"
 
 fresh "mon projet espace" && bash "$SCRIPT" >/dev/null 2>&1
-grep -q "mon projet espace" docs/README.md && ok "nom avec espaces" || ko "nom avec espaces cassé"
+if grep -q "mon projet espace" docs/README.md; then ok "nom avec espaces"; else ko "nom avec espaces cassé"; fi
 
 fresh "projet-accentué-é" && bash "$SCRIPT" >/dev/null 2>&1
-grep -q "projet-accentué-é" docs/README.md && ok "nom avec accents" || ko "nom avec accents cassé"
+if grep -q "projet-accentué-é" docs/README.md; then ok "nom avec accents"; else ko "nom avec accents cassé"; fi
 
 fresh "projet'apostrophe" && bash "$SCRIPT" >/dev/null 2>&1
-[ -f docs/README.md ] && ok "nom avec apostrophe" || ko "nom avec apostrophe cassé"
+if [ -f docs/README.md ]; then ok "nom avec apostrophe"; else ko "nom avec apostrophe cassé"; fi
 
 # L'esperluette est le cas qui distingue une substitution littérale d'un
 # gsub awk : dans un remplacement, & désigne le motif trouvé. Un rendu
 # naïf produirait « client {{PROJET}} co ».
 fresh "client & co" && bash "$SCRIPT" >/dev/null 2>&1
-head -1 design/contexte.md | grep -qxF '# Contexte Design - client & co' \
-  && ok "nom avec esperluette : substitution littérale" || ko "esperluette : substitution corrompue"
+if head -1 design/contexte.md | grep -qxF '# Contexte Design - client & co'; then
+  ok "nom avec esperluette : substitution littérale"
+else
+  ko "esperluette : substitution corrompue"
+fi
 
 echo ""
 echo "════════════════════════════════════════════════════════"
@@ -298,24 +297,24 @@ echo "════════════════════════�
 
 fresh contenu && bash "$SCRIPT" >/dev/null 2>&1
 check "docs/ : 6 fichiers" "$(find docs -type f | wc -l | tr -d ' ')" "6"
-[ -d brief ] && ok "brief/ créé" || ko "brief/ manquant"
-[ -f brief/README.md ] && ok "brief/README.md créé" || ko "brief/README.md manquant"
-grep -q "^## 1. Fiabilité" docs/architecture.md && ok "5 piliers : présents" || ko "piliers manquants"
+if [ -d brief ]; then ok "brief/ créé"; else ko "brief/ manquant"; fi
+if [ -f brief/README.md ]; then ok "brief/README.md créé"; else ko "brief/README.md manquant"; fi
+if grep -q "^## 1. Fiabilité" docs/architecture.md; then ok "5 piliers : présents"; else ko "piliers manquants"; fi
 check "5 piliers exactement" "$(grep -c '^## [0-9]\.' docs/architecture.md)" "5"
 check "OWASP : 10 lignes de tableau" "$(grep -c '^| A[0-9]' docs/security/owasp.md)" "10"
-grep -q "Keep a Changelog" CHANGELOG.md && ok "CHANGELOG.md : format Keep a Changelog" || ko "CHANGELOG.md : format absent"
-grep -q "\[Non publié\]" CHANGELOG.md && ok "CHANGELOG.md : section Non publié" || ko "CHANGELOG.md : section manquante"
-grep -q "0001-utiliser-les-adr.md" docs/adr/README.md && ok "index ADR : lien vers 0001" || ko "index ADR incomplet"
+if grep -q "Keep a Changelog" CHANGELOG.md; then ok "CHANGELOG.md : format Keep a Changelog"; else ko "CHANGELOG.md : format absent"; fi
+if grep -q "\[Non publié\]" CHANGELOG.md; then ok "CHANGELOG.md : section Non publié"; else ko "CHANGELOG.md : section manquante"; fi
+if grep -q "0001-utiliser-les-adr.md" docs/adr/README.md; then ok "index ADR : lien vers 0001"; else ko "index ADR incomplet"; fi
 # Les dossiers en point sont invisibles à un `ls` : leur raison d'être doit
 # être écrite quelque part dans le projet, pas seulement dans la sortie du
 # script, qui disparaît au premier scroll.
-grep -q '`.ci/`' docs/README.md && ok "docs/README.md explique .ci/" || ko ".ci/ non documenté dans le projet généré"
-grep -q 'skip-changelog' docs/README.md && ok "docs/README.md donne l'échappatoire skip-changelog" || ko "skip-changelog non documenté"
-grep -q "$(date +%Y-%m-%d)" docs/architecture.md && ok "date du jour injectée" || ko "date absente"
-grep -q "NNNN - Titre" docs/adr/0000-template.md && ok "template ADR non substitué" || ko "template ADR altéré"
-! grep -qE 'npm|bun|yarn|tailwind|src/' docs/*.md design/*.md && ok "aucune techno codée en dur" || ko "techno codée en dur"
-printf '%s' "$(cat .gitattributes)" | grep -q 'eol=lf' && ok ".gitattributes : eol=lf" || ko ".gitattributes incorrect"
-! grep -rlP '\r' docs design 2>/dev/null | grep -q . && ok "fichiers générés en LF" || ko "CRLF détecté"
+if grep -q '`.ci/`' docs/README.md; then ok "docs/README.md explique .ci/"; else ko ".ci/ non documenté dans le projet généré"; fi
+if grep -q 'skip-changelog' docs/README.md; then ok "docs/README.md donne l'échappatoire skip-changelog"; else ko "skip-changelog non documenté"; fi
+if grep -q "$(date +%Y-%m-%d)" docs/architecture.md; then ok "date du jour injectée"; else ko "date absente"; fi
+if grep -q "NNNN - Titre" docs/adr/0000-template.md; then ok "template ADR non substitué"; else ko "template ADR altéré"; fi
+if ! grep -qE 'npm|bun|yarn|tailwind|src/' docs/*.md design/*.md; then ok "aucune techno codée en dur"; else ko "techno codée en dur"; fi
+if printf '%s' "$(cat .gitattributes)" | grep -q 'eol=lf'; then ok ".gitattributes : eol=lf"; else ko ".gitattributes incorrect"; fi
+if ! grep -rlP '\r' docs design 2>/dev/null | grep -q .; then ok "fichiers générés en LF"; else ko "CRLF détecté"; fi
 
 echo ""
 echo "════════════════════════════════════════════════════════"
@@ -324,18 +323,18 @@ echo "════════════════════════�
 
 fresh git-commit && bash "$SCRIPT" >/dev/null 2>&1
 check "commit initial : 15 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "15"
-git ls-files | grep -qx 'design/maquettes/.gitkeep' && ok "design/maquettes/ commité via .gitkeep" || ko ".gitkeep absent du commit"
-git ls-files | grep -q '.claude/settings.json' && ok "settings.json commité" || ko "settings.json non commité"
-git ls-files | grep -qx 'CHANGELOG.md' && ok "CHANGELOG.md commité" || ko "CHANGELOG.md non commité"
+if git ls-files | grep -qx 'design/maquettes/.gitkeep'; then ok "design/maquettes/ commité via .gitkeep"; else ko ".gitkeep absent du commit"; fi
+if git ls-files | grep -q '.claude/settings.json'; then ok "settings.json commité"; else ko "settings.json non commité"; fi
+if git ls-files | grep -qx 'CHANGELOG.md'; then ok "CHANGELOG.md commité"; else ko "CHANGELOG.md non commité"; fi
 echo '{}' > .claude/settings.local.json
-git check-ignore -q .claude/settings.local.json && ok "settings.local.json ignoré" || ko "settings.local.json suivi (mauvais)"
+if git check-ignore -q .claude/settings.local.json; then ok "settings.local.json ignoré"; else ko "settings.local.json suivi (mauvais)"; fi
 mkdir -p design/maquettes && echo "<html>" > design/maquettes/ecran.html
-git check-ignore -q design/maquettes/ecran.html && ko "maquettes ignorées (mauvais)" || ok "maquettes suivies par git"
-git check-ignore -q .claude/settings.json && ko ".claude/settings.json ignoré (mauvais)" || ok ".claude/settings.json non ignoré"
+if git check-ignore -q design/maquettes/ecran.html; then ko "maquettes ignorées (mauvais)"; else ok "maquettes suivies par git"; fi
+if git check-ignore -q .claude/settings.json; then ko ".claude/settings.json ignoré (mauvais)"; else ok ".claude/settings.json non ignoré"; fi
 echo "cahier des charges" > brief/specs.md
-git check-ignore -q brief/specs.md && ok "brief/ ignoré par git" || ko "brief/ suivi (mauvais)"
-git ls-files | grep -q 'brief/' && ko "brief/ présent dans le commit" || ok "brief/ absent du commit"
-[ -f brief/README.md ] && ok "brief/README.md sur le disque malgré l'ignore" || ko "brief/README.md absent"
+if git check-ignore -q brief/specs.md; then ok "brief/ ignoré par git"; else ko "brief/ suivi (mauvais)"; fi
+if git ls-files | grep -q 'brief/'; then ko "brief/ présent dans le commit"; else ok "brief/ absent du commit"; fi
+if [ -f brief/README.md ]; then ok "brief/README.md sur le disque malgré l'ignore"; else ko "brief/README.md absent"; fi
 
 # git add ciblé : les fichiers étrangers ne doivent pas entrer dans le commit
 # Le .env porte une valeur volontairement factice : l'assertion ne regarde que
@@ -345,17 +344,17 @@ fresh git-etrangers
 echo "CLE=valeur-bidon" > .env; echo "brouillon" > notes.txt
 mkdir -p src && echo "x" > src/vieux.js
 bash "$SCRIPT" >/dev/null 2>&1
-git ls-files | grep -qE '\.env|notes\.txt|vieux\.js' && ko "fichier étranger commité" || ok "aucun fichier étranger commité"
+if git ls-files | grep -qE '\.env|notes\.txt|vieux\.js'; then ko "fichier étranger commité"; else ok "aucun fichier étranger commité"; fi
 check "commit ciblé : 15 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "15"
 
 fresh git-gitignore-pre && printf 'node_modules/\n' > .gitignore
 bash "$SCRIPT" >/dev/null 2>&1
-git ls-files | grep -qx '.gitignore' && ok ".gitignore préexistant modifié : commité" || ko ".gitignore absent du commit"
+if git ls-files | grep -qx '.gitignore'; then ok ".gitignore préexistant modifié : commité"; else ko ".gitignore absent du commit"; fi
 
 fresh git-rien-de-neuf && bash "$SCRIPT" >/dev/null 2>&1 && rm -rf .git
 out=$(bash "$SCRIPT" 2>&1); rc=$?
 check "tout préexiste, dépôt absent : pas d'échec" "$rc" "0"
-echo "$out" | grep -q "rien de neuf" && ok "message explicite si rien à commiter" || ko "message manquant"
+if echo "$out" | grep -q "rien de neuf"; then ok "message explicite si rien à commiter"; else ko "message manquant"; fi
 
 echo ""
 echo "════════════════════════════════════════════════════════"
@@ -364,31 +363,31 @@ echo "════════════════════════�
 
 # --- GitHub, le défaut -------------------------------------------------------
 fresh chg-github && bash "$SCRIPT" >/dev/null 2>&1
-[ -f .ci/check-changelog.sh ] && ok "défaut : .ci/check-changelog.sh créé" || ko ".ci/check-changelog.sh manquant"
-[ -f .github/pull_request_template.md ] && ok "défaut : template PR créé" || ko "template PR manquant"
-[ -f .github/workflows/changelog.yml ] && ok "défaut : workflow créé" || ko "workflow manquant"
-[ ! -d .gitlab ] && ok "défaut : aucun .gitlab/" || ko "défaut : .gitlab/ créé à tort"
-[ ! -f .gitlab-ci.yml ] && ok "défaut : aucun .gitlab-ci.yml" || ko "défaut : .gitlab-ci.yml créé à tort"
-grep -q "fetch-depth: 0" .github/workflows/changelog.yml && ok "workflow : fetch-depth 0" || ko "fetch-depth manquant, base de fusion absente du clone"
-grep -q "skip-changelog" .github/workflows/changelog.yml && ok "workflow : échappatoire skip-changelog" || ko "échappatoire absente"
-grep -qxF 'CHANGELOG.md merge=union' .gitattributes && ok "défaut : merge=union déclaré" || ko "merge=union absent"
+if [ -f .ci/check-changelog.sh ]; then ok "défaut : .ci/check-changelog.sh créé"; else ko ".ci/check-changelog.sh manquant"; fi
+if [ -f .github/pull_request_template.md ]; then ok "défaut : template PR créé"; else ko "template PR manquant"; fi
+if [ -f .github/workflows/changelog.yml ]; then ok "défaut : workflow créé"; else ko "workflow manquant"; fi
+if [ ! -d .gitlab ]; then ok "défaut : aucun .gitlab/"; else ko "défaut : .gitlab/ créé à tort"; fi
+if [ ! -f .gitlab-ci.yml ]; then ok "défaut : aucun .gitlab-ci.yml"; else ko "défaut : .gitlab-ci.yml créé à tort"; fi
+if grep -q "fetch-depth: 0" .github/workflows/changelog.yml; then ok "workflow : fetch-depth 0"; else ko "fetch-depth manquant, base de fusion absente du clone"; fi
+if grep -q "skip-changelog" .github/workflows/changelog.yml; then ok "workflow : échappatoire skip-changelog"; else ko "échappatoire absente"; fi
+if grep -qxF 'CHANGELOG.md merge=union' .gitattributes; then ok "défaut : merge=union déclaré"; else ko "merge=union absent"; fi
 
 # --- GitLab ------------------------------------------------------------------
 fresh chg-gitlab && bash "$SCRIPT" --gitlab >/dev/null 2>&1
-[ -f .ci/check-changelog.sh ] && ok "--gitlab : .ci/check-changelog.sh créé" || ko ".ci/check-changelog.sh manquant"
-[ -f .gitlab/merge_request_templates/Default.md ] && ok "--gitlab : template MR créé" || ko "template MR manquant"
-[ -f .gitlab-ci.yml ] && ok "--gitlab : .gitlab-ci.yml créé" || ko ".gitlab-ci.yml manquant"
-[ ! -d .github ] && ok "--gitlab : aucun .github/" || ko "--gitlab : .github/ créé à tort"
-grep -q "GIT_DEPTH: 0" .gitlab-ci.yml && ok "gitlab-ci : GIT_DEPTH 0" || ko "GIT_DEPTH manquant, clone superficiel"
-grep -q "merge_request_event" .gitlab-ci.yml && ok "gitlab-ci : limité aux MR" || ko "règle merge_request_event absente"
+if [ -f .ci/check-changelog.sh ]; then ok "--gitlab : .ci/check-changelog.sh créé"; else ko ".ci/check-changelog.sh manquant"; fi
+if [ -f .gitlab/merge_request_templates/Default.md ]; then ok "--gitlab : template MR créé"; else ko "template MR manquant"; fi
+if [ -f .gitlab-ci.yml ]; then ok "--gitlab : .gitlab-ci.yml créé"; else ko ".gitlab-ci.yml manquant"; fi
+if [ ! -d .github ]; then ok "--gitlab : aucun .github/"; else ko "--gitlab : .github/ créé à tort"; fi
+if grep -q "GIT_DEPTH: 0" .gitlab-ci.yml; then ok "gitlab-ci : GIT_DEPTH 0"; else ko "GIT_DEPTH manquant, clone superficiel"; fi
+if grep -q "merge_request_event" .gitlab-ci.yml; then ok "gitlab-ci : limité aux MR"; else ko "règle merge_request_event absente"; fi
 
 # --- --no-docs : rien à protéger ---------------------------------------------
 fresh chg-nodocs && out=$(bash "$SCRIPT" --no-docs --gitlab 2>&1)
-[ ! -d .ci ] && ok "--no-docs : aucun .ci/" || ko "--no-docs : .ci/ créé quand même"
-[ ! -d .github ] && ok "--no-docs : aucun .github/" || ko "--no-docs : .github/ créé quand même"
-[ ! -d .gitlab ] && ok "--no-docs : aucun .gitlab/" || ko "--no-docs : .gitlab/ créé quand même"
-grep -qxF 'CHANGELOG.md merge=union' .gitattributes && ko "--no-docs : merge=union sur un fichier absent" || ok "--no-docs : aucun merge=union"
-echo "$out" | grep -q -- "--gitlab ignoré" && ok "--gitlab sans docs : signalé" || ko "combinaison ignorée en silence"
+if [ ! -d .ci ]; then ok "--no-docs : aucun .ci/"; else ko "--no-docs : .ci/ créé quand même"; fi
+if [ ! -d .github ]; then ok "--no-docs : aucun .github/"; else ko "--no-docs : .github/ créé quand même"; fi
+if [ ! -d .gitlab ]; then ok "--no-docs : aucun .gitlab/"; else ko "--no-docs : .gitlab/ créé quand même"; fi
+if grep -qxF 'CHANGELOG.md merge=union' .gitattributes; then ko "--no-docs : merge=union sur un fichier absent"; else ok "--no-docs : aucun merge=union"; fi
+if echo "$out" | grep -q -- "--gitlab ignoré"; then ok "--gitlab sans docs : signalé"; else ko "combinaison ignorée en silence"; fi
 
 # --- check-changelog.sh, en conditions réelles -------------------------------
 # Le script est le seul élément commun aux deux forges : s'il est faux, les
@@ -419,14 +418,14 @@ git checkout -q "$BR"
 git merge -q --no-edit feat/a >/dev/null 2>&1
 git merge --no-edit feat/b >/dev/null 2>&1
 check "merge=union : fusion sans conflit" "$?" "0"
-[ -z "$(git diff --name-only --diff-filter=U)" ] && ok "merge=union : aucun conflit en suspens" || ko "conflit laissé sur CHANGELOG.md"
-grep -q "Entrée A" CHANGELOG.md && grep -q "Entrée B" CHANGELOG.md && ok "merge=union : les deux entrées conservées" || ko "une entrée perdue à la fusion"
+if [ -z "$(git diff --name-only --diff-filter=U)" ]; then ok "merge=union : aucun conflit en suspens"; else ko "conflit laissé sur CHANGELOG.md"; fi
+if grep -q "Entrée A" CHANGELOG.md && grep -q "Entrée B" CHANGELOG.md; then ok "merge=union : les deux entrées conservées"; else ko "une entrée perdue à la fusion"; fi
 
 # --- fichiers CI commités ----------------------------------------------------
 fresh chg-commit && bash "$SCRIPT" >/dev/null 2>&1
-git ls-files | grep -qx '.ci/check-changelog.sh' && ok "check-changelog.sh commité" || ko "check-changelog.sh non commité"
-git ls-files | grep -qx '.github/workflows/changelog.yml' && ok "workflow commité" || ko "workflow non commité"
-git ls-files | grep -qx '.gitattributes' && ok ".gitattributes commité" || ko ".gitattributes non commité"
+if git ls-files | grep -qx '.ci/check-changelog.sh'; then ok "check-changelog.sh commité"; else ko "check-changelog.sh non commité"; fi
+if git ls-files | grep -qx '.github/workflows/changelog.yml'; then ok "workflow commité"; else ko "workflow non commité"; fi
+if git ls-files | grep -qx '.gitattributes'; then ok ".gitattributes commité"; else ko ".gitattributes non commité"; fi
 
 echo ""
 echo "════════════════════════════════════════════════════════"
@@ -463,13 +462,13 @@ check "4 relances : un seul bloc ## Notes"     "$(grep -c '^## Notes$' docs/secu
 
 # --- structure du fichier ----------------------------------------------------
 fresh ow-structure && bash "$SCRIPT" >/dev/null 2>&1 && bash "$SCRIPT" --mobile >/dev/null 2>&1
-head -1 docs/security/owasp.md | grep -qx '# Sécurité - OWASP' && ok "titre principal neutre" || ko "titre principal encore lié à un référentiel"
+if head -1 docs/security/owasp.md | grep -qx '# Sécurité - OWASP'; then ok "titre principal neutre"; else ko "titre principal encore lié à un référentiel"; fi
 # Les checklists doivent précéder le séparateur, les notes le suivre.
 sep=$(grep -n '^---$' docs/security/owasp.md | head -1 | cut -d: -f1)
 mob=$(grep -n '^## Mobile - ' docs/security/owasp.md | cut -d: -f1)
 notes=$(grep -n '^## Notes$' docs/security/owasp.md | cut -d: -f1)
-[ "$mob" -lt "$sep" ] && ok "sections insérées avant le séparateur" || ko "section après le séparateur"
-[ "$notes" -gt "$sep" ] && ok "## Notes reste en fin de fichier" || ko "## Notes déplacé"
+if [ "$mob" -lt "$sep" ]; then ok "sections insérées avant le séparateur"; else ko "section après le séparateur"; fi
+if [ "$notes" -gt "$sep" ]; then ok "## Notes reste en fin de fichier"; else ko "## Notes déplacé"; fi
 
 # --- migration d'un fichier ancien format, déjà rempli -----------------------
 # Le cas qui compte : un owasp.md généré par une version antérieure, dont les
@@ -495,11 +494,17 @@ OWEOF
 }
 
 fresh ow-migration && ancien_fichier && bash "$SCRIPT" --mobile >/dev/null 2>&1
-grep -qF '| A01 | Broken Access Control (inclut SSRF) | fait | apps/backend/src/auth/guard.ts |' docs/security/owasp.md \
-  && ok "migration : ligne remplie intacte" || ko "migration : ligne remplie altérée"
-grep -qF 'Exception assumée sur A07 : SSO prévu en phase 2.' docs/security/owasp.md \
-  && ok "migration : notes intactes" || ko "migration : notes perdues"
-head -1 docs/security/owasp.md | grep -qx '# Sécurité - OWASP' && ok "migration : titre normalisé" || ko "migration : titre non normalisé"
+if grep -qF '| A01 | Broken Access Control (inclut SSRF) | fait | apps/backend/src/auth/guard.ts |' docs/security/owasp.md; then
+  ok "migration : ligne remplie intacte"
+else
+  ko "migration : ligne remplie altérée"
+fi
+if grep -qF 'Exception assumée sur A07 : SSO prévu en phase 2.' docs/security/owasp.md; then
+  ok "migration : notes intactes"
+else
+  ko "migration : notes perdues"
+fi
+if head -1 docs/security/owasp.md | grep -qx '# Sécurité - OWASP'; then ok "migration : titre normalisé"; else ko "migration : titre non normalisé"; fi
 check "migration : titre ## Web inséré" "$(grep -c '^## Web - ' docs/security/owasp.md)" "1"
 check "migration : mobile ajouté"       "$(owasp_mobile)" "10"
 check "migration : web toujours à 2 lignes" "$(owasp_web)" "2"
@@ -508,8 +513,11 @@ check "migration : web toujours à 2 lignes" "$(owasp_web)" "2"
 fresh ow-titre-perso && ancien_fichier
 reecrire docs/security/owasp.md 'NR==1 { print "# Sécurité — OWASP Top 10:2025 (backend uniquement)"; next } { print }'
 bash "$SCRIPT" --mobile >/dev/null 2>&1
-head -1 docs/security/owasp.md | grep -qxF '# Sécurité — OWASP Top 10:2025 (backend uniquement)' \
-  && ok "titre retouché : conservé tel quel" || ko "titre retouché écrasé par le script"
+if head -1 docs/security/owasp.md | grep -qxF '# Sécurité — OWASP Top 10:2025 (backend uniquement)'; then
+  ok "titre retouché : conservé tel quel"
+else
+  ko "titre retouché écrasé par le script"
+fi
 check "titre retouché : mobile ajouté quand même" "$(owasp_mobile)" "10"
 
 # --- rollback : un fichier préexistant modifié doit être restauré ------------
@@ -524,8 +532,8 @@ echo " 12. CHANGELOG DU DÉPÔT"
 echo "════════════════════════════════════════════════════════"
 
 CHG="$(dirname "$SCRIPT_ABS")/changelog.sh"
-[ -f "$CHG" ] && ok "changelog.sh présent" || ko "changelog.sh manquant"
-bash -n "$CHG" 2>/dev/null && ok "changelog.sh : syntaxe valide" || ko "changelog.sh : syntaxe"
+if [ -f "$CHG" ]; then ok "changelog.sh présent"; else ko "changelog.sh manquant"; fi
+if bash -n "$CHG" 2>/dev/null; then ok "changelog.sh : syntaxe valide"; else ko "changelog.sh : syntaxe"; fi
 
 # Dépôt jouet : les commits doivent toucher de vrais fichiers. Le générateur
 # écarte par pathspec les commits qui ne modifient que CHANGELOG.md, ce qui
@@ -538,26 +546,26 @@ ecrire_et_commiter "fix: une correction utile"    b
 ecrire_et_commiter "chore(outils): tâche interne" c
 bash "$CHG" >/dev/null 2>&1
 
-grep -qx '### Ajouté' CHANGELOG.md && ok "génération : rubrique Ajouté" || ko "rubrique Ajouté absente"
-grep -qx '### Corrigé' CHANGELOG.md && ok "génération : rubrique Corrigé" || ko "rubrique Corrigé absente"
-grep -qxF -- '- une nouveauté visible' CHANGELOG.md && ok "génération : préfixe feat retiré" || ko "préfixe non retiré"
-grep -qxF -- '- tâche interne' CHANGELOG.md && ok "génération : portée entre parenthèses reconnue" || ko "chore(outils) non reconnu"
-grep -q 'Non publié' CHANGELOG.md && ok "génération : section Non publié sans tag" || ko "section Non publié absente"
+if grep -qx '### Ajouté' CHANGELOG.md; then ok "génération : rubrique Ajouté"; else ko "rubrique Ajouté absente"; fi
+if grep -qx '### Corrigé' CHANGELOG.md; then ok "génération : rubrique Corrigé"; else ko "rubrique Corrigé absente"; fi
+if grep -qxF -- '- une nouveauté visible' CHANGELOG.md; then ok "génération : préfixe feat retiré"; else ko "préfixe non retiré"; fi
+if grep -qxF -- '- tâche interne' CHANGELOG.md; then ok "génération : portée entre parenthèses reconnue"; else ko "chore(outils) non reconnu"; fi
+if grep -q 'Non publié' CHANGELOG.md; then ok "génération : section Non publié sans tag"; else ko "section Non publié absente"; fi
 
 # Idempotence : régénérer ne doit rien changer, sinon la vérification CI
 # échouerait à chaque passage.
 avant_chg=$(cat CHANGELOG.md); bash "$CHG" >/dev/null 2>&1
 check "génération idempotente" "$(cat CHANGELOG.md)" "$avant_chg"
 
-bash "$CHG" --verifier >/dev/null 2>&1 && ok "vérification : à jour reconnu" || ko "à jour non reconnu"
+if bash "$CHG" --verifier >/dev/null 2>&1; then ok "vérification : à jour reconnu"; else ko "à jour non reconnu"; fi
 echo "- entrée ajoutée à la main" >> CHANGELOG.md
-bash "$CHG" --verifier >/dev/null 2>&1 && ko "dérive non détectée" || ok "vérification : dérive détectée"
+if bash "$CHG" --verifier >/dev/null 2>&1; then ko "dérive non détectée"; else ok "vérification : dérive détectée"; fi
 
 # Un commit qui ne touche que CHANGELOG.md ne doit pas s'ajouter lui-même,
 # sans quoi le fichier serait périmé au moment même où on le commite.
 bash "$CHG" >/dev/null 2>&1
 git add CHANGELOG.md 2>/dev/null && git commit -qm "docs: régénérer le CHANGELOG" 2>/dev/null
-bash "$CHG" --verifier >/dev/null 2>&1 && ok "commit changelog-only exclu de lui-même" || ko "le commit du changelog se référence"
+if bash "$CHG" --verifier >/dev/null 2>&1; then ok "commit changelog-only exclu de lui-même"; else ko "le commit du changelog se référence"; fi
 
 echo ""
 echo "════════════════════════════════════════════════════════"
