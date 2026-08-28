@@ -102,6 +102,8 @@ docs/
 └── workflows/changelog.yml
 .claude/                - config, skills et agents Claude Code
 brief/                  - documents fournis par le client (ignorés par git)
+AGENTS.md               - règles de maintenance, lues par les agents
+CLAUDE.md               - une ligne : @AGENTS.md (Claude Code ne lit pas AGENTS.md)
 CHANGELOG.md            - historique des versions, format Keep a Changelog
 .gitattributes          - fins de ligne LF + fusion par empilement du CHANGELOG
 .gitignore
@@ -132,11 +134,25 @@ Si le dossier n'a pas encore de repo git, le script en initialise un avec un com
 
 Si un `.gitignore` préexistant couvre un fichier que le script vient de créer, ce fichier est écarté du commit plutôt que forcé : ta règle prime.
 
-### Pas de CLAUDE.md
+### AGENTS.md, et CLAUDE.md comme pont
 
-Le script ne le génère plus. Au démarrage il n'aurait que des placeholders à écrire, et un fichier chargé à chaque session qui ne contient rien coûte du contexte sans changer de comportement. Lancer `/init` une fois la stack en place - le message de fin le rappelle.
+Un projet cloné arrivait avec des fichiers de suivi vides et **aucune indication de quand les remplir** : la règle restait sur la machine de celui qui avait créé le projet. `AGENTS.md` la fait voyager avec le dépôt.
 
-Les règles de maintenance de la doc vivent dans `~/.claude/CLAUDE.md`, conditionnées à l'existence de chaque fichier.
+Il contient trois choses, et rien d'autre :
+
+- **un amorçage**, une seule fois : si `brief/` contient des documents et qu'`architecture.md` est encore au modèle, proposer un premier jet. Proposer, pas décider.
+- **des déclencheurs** : une décision tranchée → un ADR ; une feature touchant l'authentification → la ligne OWASP ; une dépendance ajoutée → relire `architecture.md`.
+- **des interdits** : ne jamais cocher une ligne OWASP sans pointer un fichier réel, ne jamais rédiger un ADR pour une décision non prise.
+
+Ce dernier point n'est pas décoratif. Sans lui, un agent à qui on demande de « remplir la documentation » produit dix lignes OWASP plausibles et invérifiables — un fichier faussement rassurant, pire que le vide parce que le vide, lui, se voit.
+
+> **Des déclencheurs, pas des tâches.** Une tâche se fait une fois ou jamais ; un déclencheur se rappelle au bon moment, indéfiniment.
+
+**Pourquoi deux fichiers.** `AGENTS.md` est la convention neutre, lue par plusieurs agents. Claude Code, lui, [lit `CLAUDE.md` et non `AGENTS.md`](https://code.claude.com/docs/en/memory) : le `CLAUDE.md` généré n'est donc qu'une ligne, `@AGENTS.md`, qui importe le premier. Les instructions propres à Claude Code se placent sous cet import.
+
+Un lien symbolique ferait la même chose, mais exige les droits administrateur ou le mode développeur sous Windows — écarté pour un outil censé fonctionner partout.
+
+> Le `CLAUDE.md` généré avait été retiré parce qu'il n'aurait contenu que des placeholders. L'objection ne tient plus : il ne contient aucun contenu, il pointe. Et `AGENTS.md` porte des règles utiles dès la première seconde.
 
 ### Les quatre outils de suivi
 
@@ -238,7 +254,7 @@ Une seule exception, assumée : `docs/security/owasp.md` **s'enrichit** au lieu 
 
 - **Aucun remote, aucun push.** Le commit initial reste local. Créer le dépôt distant et le lier est une décision qui t'appartient.
 - **Aucune stack.** Ni `npm init`, ni framework, ni gestionnaire de paquets : le script ne présume pas de la techno. Il pose la structure de cadrage, tu poses le code.
-- **Aucun `CLAUDE.md`** - voir [Pas de CLAUDE.md](#pas-de-claudemd).
+- **Aucune instruction propre au projet.** `AGENTS.md` porte les règles de maintenance, pas la description de ta stack. Lancer `/init` une fois celle-ci en place — voir [AGENTS.md, et CLAUDE.md comme pont](#agentsmd-et-claudemd-comme-pont).
 - **Aucun `git add` sur un dépôt existant.** Les fichiers sont créés sur le disque, l'index n'est pas touché : c'est à toi de relire puis d'ajouter.
 
 ## Les modèles
@@ -370,7 +386,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 161 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 171 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert

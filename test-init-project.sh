@@ -310,6 +310,25 @@ if grep -q "0001-utiliser-les-adr.md" docs/adr/README.md; then ok "index ADR : l
 # script, qui disparaît au premier scroll.
 if grep -q '`.ci/`' docs/README.md; then ok "docs/README.md explique .ci/"; else ko ".ci/ non documenté dans le projet généré"; fi
 if grep -q 'skip-changelog' docs/README.md; then ok "docs/README.md donne l'échappatoire skip-changelog"; else ko "skip-changelog non documenté"; fi
+
+# AGENTS.md fait voyager les règles avec le projet. Sans lui, un dépôt cloné
+# arrive avec des fichiers de suivi vides et aucune indication de quand les
+# remplir - la règle reste sur la machine de celui qui a créé le projet.
+if [ -f AGENTS.md ]; then ok "AGENTS.md créé"; else ko "AGENTS.md manquant"; fi
+if [ -f CLAUDE.md ]; then ok "CLAUDE.md créé (pont)"; else ko "CLAUDE.md manquant"; fi
+if grep -qx '@AGENTS.md' CLAUDE.md; then ok "le pont importe bien AGENTS.md"; else ko "import @AGENTS.md absent"; fi
+check "le pont ne contient qu'un import" "$(grep -cvE '^\s*$|^<!--|^-->|^[^@<]' CLAUDE.md)" "1"
+if grep -q '{{PROJET}}' AGENTS.md; then ko "AGENTS.md : marqueur non substitué"; else ok "AGENTS.md : marqueur substitué"; fi
+
+# Les trois blocs attendus. Les interdits comptent autant que les règles :
+# sans eux, un agent zélé coche des lignes OWASP invérifiables.
+if grep -q 'Déclencheurs' AGENTS.md; then ok "AGENTS.md : déclencheurs présents"; else ko "déclencheurs absents"; fi
+if grep -q 'Interdits' AGENTS.md; then ok "AGENTS.md : interdits présents"; else ko "interdits absents"; fi
+if grep -q 'sans pointer un fichier réel' AGENTS.md; then ok "AGENTS.md : interdit OWASP explicite"; else ko "interdit OWASP absent"; fi
+if grep -q 'brief/' AGENTS.md; then ok "AGENTS.md : amorçage depuis brief/"; else ko "amorçage absent"; fi
+
+# Commités : c'est tout l'intérêt, ils doivent survivre au clone.
+if git check-ignore -q AGENTS.md 2>/dev/null; then ko "AGENTS.md ignoré par git"; else ok "AGENTS.md non ignoré"; fi
 if grep -q "$(date +%Y-%m-%d)" docs/architecture.md; then ok "date du jour injectée"; else ko "date absente"; fi
 if grep -q "NNNN - Titre" docs/adr/0000-template.md; then ok "template ADR non substitué"; else ko "template ADR altéré"; fi
 if ! grep -qE 'npm|bun|yarn|tailwind|src/' docs/*.md design/*.md; then ok "aucune techno codée en dur"; else ko "techno codée en dur"; fi
@@ -322,7 +341,7 @@ echo " 9. GIT"
 echo "════════════════════════════════════════════════════════"
 
 fresh git-commit && bash "$SCRIPT" >/dev/null 2>&1
-check "commit initial : 15 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "15"
+check "commit initial : 17 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "17"
 if git ls-files | grep -qx 'design/maquettes/.gitkeep'; then ok "design/maquettes/ commité via .gitkeep"; else ko ".gitkeep absent du commit"; fi
 if git ls-files | grep -q '.claude/settings.json'; then ok "settings.json commité"; else ko "settings.json non commité"; fi
 if git ls-files | grep -qx 'CHANGELOG.md'; then ok "CHANGELOG.md commité"; else ko "CHANGELOG.md non commité"; fi
@@ -345,7 +364,7 @@ echo "CLE=valeur-bidon" > .env; echo "brouillon" > notes.txt
 mkdir -p src && echo "x" > src/vieux.js
 bash "$SCRIPT" >/dev/null 2>&1
 if git ls-files | grep -qE '\.env|notes\.txt|vieux\.js'; then ko "fichier étranger commité"; else ok "aucun fichier étranger commité"; fi
-check "commit ciblé : 15 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "15"
+check "commit ciblé : 17 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "17"
 
 fresh git-gitignore-pre && printf 'node_modules/\n' > .gitignore
 bash "$SCRIPT" >/dev/null 2>&1
