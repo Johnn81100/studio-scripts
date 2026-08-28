@@ -12,6 +12,19 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 > `git log` - l'y recopier obligerait à régénérer ce fichier à chaque
 > commit, pour une information qui existe déjà.
 
+## [1.1.0] - 2026-08-28
+
+### Ajouté
+- AGENTS.md dans les projets générés, avec CLAUDE.md en pont
+
+### Modifié
+- le CHANGELOG ne liste plus que les versions taguées
+
+### Interne
+- assertions en if/then/else, désactivation SC2015 retirée
+- linter exploitable sur les trois scripts
+- refuser une VERSION qui diverge du tag
+
 ## [1.0.0] - 2026-08-27
 
 ### Ajouté
