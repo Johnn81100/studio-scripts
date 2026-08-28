@@ -11,6 +11,7 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 ## [Non publié]
 
 ### Interne
+- assertions en if/then/else, désactivation SC2015 retirée
 - linter exploitable sur les trois scripts
 
 ## [1.0.0] - 2026-08-27
