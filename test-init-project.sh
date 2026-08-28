@@ -544,13 +544,26 @@ ecrire_et_commiter() { echo "$2" > "$2.txt"; git add "$2.txt" 2>/dev/null; git c
 ecrire_et_commiter "feat: une nouveauté visible"  a
 ecrire_et_commiter "fix: une correction utile"    b
 ecrire_et_commiter "chore(outils): tâche interne" c
-bash "$CHG" >/dev/null 2>&1
 
+# Sans tag, rien n'est publié : le fichier le dit au lieu de recopier git log.
+bash "$CHG" >/dev/null 2>&1
+if grep -q 'Aucune version publiée' CHANGELOG.md; then ok "sans tag : aucune version listée"; else ko "sans tag : contenu inattendu"; fi
+if grep -q '^## \[' CHANGELOG.md; then ko "sans tag : une section de version est apparue"; else ok "sans tag : aucune section de version"; fi
+
+git tag v0.1.0
+bash "$CHG" >/dev/null 2>&1
+if grep -q '^## \[0.1.0\] - ' CHANGELOG.md; then ok "tag posé : section de version créée"; else ko "section de version absente"; fi
 if grep -qx '### Ajouté' CHANGELOG.md; then ok "génération : rubrique Ajouté"; else ko "rubrique Ajouté absente"; fi
 if grep -qx '### Corrigé' CHANGELOG.md; then ok "génération : rubrique Corrigé"; else ko "rubrique Corrigé absente"; fi
 if grep -qxF -- '- une nouveauté visible' CHANGELOG.md; then ok "génération : préfixe feat retiré"; else ko "préfixe non retiré"; fi
 if grep -qxF -- '- tâche interne' CHANGELOG.md; then ok "génération : portée entre parenthèses reconnue"; else ko "chore(outils) non reconnu"; fi
-if grep -q 'Non publié' CHANGELOG.md; then ok "génération : section Non publié sans tag"; else ko "section Non publié absente"; fi
+
+# Le point de tout le dispositif : un commit ordinaire après le tag ne doit
+# RIEN changer à la sortie. C'est ce qui dispense de régénérer à chaque fois.
+apres_tag=$(cat CHANGELOG.md)
+ecrire_et_commiter "feat: travail après la version" d
+bash "$CHG" >/dev/null 2>&1
+check "commit après le tag : sortie inchangée" "$(cat CHANGELOG.md)" "$apres_tag"
 
 # Idempotence : régénérer ne doit rien changer, sinon la vérification CI
 # échouerait à chaque passage.

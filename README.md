@@ -326,13 +326,36 @@ bash changelog.sh              # écrit CHANGELOG.md
 bash changelog.sh --verifier   # compare sans écrire, sort 1 si périmé
 ```
 
-C'est possible parce que tous les commits suivent la convention `type: sujet`. Les types sont rangés en rubriques Keep a Changelog — `feat` dans Ajouté, `fix` dans Corrigé, `refactor` dans Modifié — et un type absent de la table n'apparaît pas : un CHANGELOG exhaustif n'est qu'un `git log` déguisé.
+C'est possible parce que tous les commits suivent la convention `type: sujet`. Les types sont rangés en rubriques Keep a Changelog — `feat` dans Ajouté, `fix` dans Corrigé, `refactor` dans Modifié — et un type absent de la table n'apparaît pas.
 
-Un job CI lance `--verifier` à chaque push et **échoue si le fichier a divergé** de l'historique. C'est la même discipline que celle que le script impose aux projets qu'il génère, appliquée à lui-même.
+**Seules les versions taguées y figurent.** Il n'y a pas de section « Non publié » : elle aurait recopié `git log` à l'identique, sans rien y ajouter, et surtout elle aurait changé à chaque commit — obligeant à régénérer le fichier en permanence.
+
+La conséquence est ce qui rend le dispositif supportable :
+
+| | |
+|---|---|
+| Un commit ordinaire | ne change rien à la sortie, **rien à régénérer** |
+| Un tag posé | fait apparaître une section, on régénère une fois |
+
+Le travail en cours se lit dans `git log`, où il est déjà.
+
+Un job CI lance `--verifier` à chaque push et **échoue si le fichier a divergé**. Comme la sortie ne bouge qu'aux versions, ce contrôle ne coûte rien au quotidien — il sert à attraper une édition à la main du fichier.
 
 > Le job utilise `fetch-depth: 0` : par défaut, `actions/checkout` ne récupère qu'un commit et aucun tag, et la comparaison échouerait systématiquement.
 
 Un commit qui ne touche que `CHANGELOG.md` est exclu du CHANGELOG — sans quoi le fichier serait périmé au moment même où on le commite.
+
+### Publier une version
+
+```bash
+# 1. décider du palier, éditer VERSION dans init-project.sh
+git commit -am "feat: ..."
+git tag -a v1.1.0 -m "..."
+bash changelog.sh
+git commit -am "docs: CHANGELOG v1.1.0"
+```
+
+Le tag se pose **avant** la régénération : c'est lui qui fait exister la section.
 
 ## Après avoir modifié le script
 
@@ -347,16 +370,13 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 158 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 161 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert
 git add init-project.sh
 git commit -m "..."
 
-# 5. Régénérer le CHANGELOG, puis le commiter seul
-bash changelog.sh
-git add CHANGELOG.md && git commit -m "docs: régénérer le CHANGELOG"
 ```
 
 Si un outil manque, voir [Prérequis](#prérequis).
