@@ -13,6 +13,7 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 ### Interne
 - assertions en if/then/else, désactivation SC2015 retirée
 - linter exploitable sur les trois scripts
+- refuser une VERSION qui diverge du tag
 
 ## [1.0.0] - 2026-08-27
 
