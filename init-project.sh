@@ -21,7 +21,7 @@ set -Eeuo pipefail
 # Inscrite dans le message du commit initial des projets créés : aucun fichier
 # en plus, et n'importe quel projet peut dire avec quelle version il est né.
 # ----------------------------------------------------------------------------
-VERSION="1.0.0"
+VERSION="1.1.0"
 
 # ----------------------------------------------------------------------------
 # Où vit le script - et donc où vivent ses modèles
@@ -730,6 +730,37 @@ else
 fi
 
 # ----------------------------------------------------------------------------
+# AGENTS.md + CLAUDE.md - les règles de maintenance voyagent avec le projet
+#
+# Sans eux, un dépôt cloné arrive avec des fichiers de suivi vides et aucune
+# indication de quand les remplir : la règle reste sur la machine de celui qui
+# a créé le projet. C'est le seul endroit où l'écrire pour qu'elle survive au
+# clone.
+#
+# AGENTS.md porte le contenu, c'est la convention neutre. CLAUDE.md n'est
+# qu'un pont d'une ligne : Claude Code lit CLAUDE.md et non AGENTS.md. Un
+# symlink ferait l'affaire, mais exige des droits administrateur sous Windows.
+#
+# Ce ne sont pas des placeholders - raison pour laquelle le CLAUDE.md généré
+# avait été retiré. Ces fichiers ont du contenu utile dès la première seconde.
+# ----------------------------------------------------------------------------
+if [ ! -f ./AGENTS.md ]; then
+  rendre "$TEMPLATES/AGENTS.md" ./AGENTS.md
+  CREATED_FILES+=("./AGENTS.md")
+  echo "   ./AGENTS.md - créé"
+else
+  echo "   ./AGENTS.md - déjà présent, conservé"
+fi
+
+if [ ! -f ./CLAUDE.md ]; then
+  rendre "$TEMPLATES/CLAUDE.md" ./CLAUDE.md
+  CREATED_FILES+=("./CLAUDE.md")
+  echo "   ./CLAUDE.md - créé (pont vers AGENTS.md)"
+else
+  echo "   ./CLAUDE.md - déjà présent, conservé"
+fi
+
+# ----------------------------------------------------------------------------
 # .gitattributes - fins de ligne normalisées en LF
 # Évite les diffs entiers en CRLF/LF entre Windows et les runners CI.
 # ----------------------------------------------------------------------------
@@ -812,6 +843,7 @@ echo "   ./design/contexte.md - design system Alexis (commité)"
 echo "   ./design/maquettes/  - maquettes HTML (commitées)"
 echo "   ./brief/             - documents client (ignorés par git)"
 echo "   ./.claude/           - config, skills et agents (commité)"
+echo "   ./AGENTS.md          - règles de maintenance pour les agents (commité)"
 echo "   ./.claude/settings.local.json - perso (ignoré par git)"
 echo "   ./.graft/            - cache d'index Graft (ignoré par git)"
 if [ "$WITH_DOCS" = true ]; then
@@ -887,4 +919,6 @@ fi
 
 echo ""
 echo "✅ Projet prêt."
-echo "💡 Pense à /init une fois la stack en place pour générer le CLAUDE.md."
+echo "💡 AGENTS.md porte les règles de maintenance. Lance /init une fois la"
+echo "   stack en place : les instructions propres au projet se placent sous"
+echo "   l'import, dans CLAUDE.md."
