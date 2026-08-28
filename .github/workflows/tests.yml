@@ -47,7 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: shellcheck --version
-      - run: shellcheck init-project.sh test-init-project.sh changelog.sh
+      - run: shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
   changelog:
     name: changelog
@@ -61,3 +61,15 @@ jobs:
           fetch-depth: 0
       - name: CHANGELOG.md à jour avec l'historique
         run: bash changelog.sh --verifier
+
+  version:
+    name: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Les tags sont l'objet même du contrôle : sans historique complet,
+          # le script ne verrait aucun tag et passerait toujours.
+          fetch-depth: 0
+      - name: VERSION cohérente avec les tags
+        run: bash verifier-version.sh

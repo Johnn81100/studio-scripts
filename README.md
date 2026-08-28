@@ -298,6 +298,25 @@ Aucun fichier en plus, et n'importe quel projet peut dire avec quelle version il
 
 L'extraction des modèles, par exemple, n'a pas bougé la version : la sortie était identique octet pour octet.
 
+### VERSION et tag ne peuvent pas diverger
+
+Rien n'empêcherait de taguer `v1.1.0` en laissant `VERSION="1.0.0"` dans le script. Les projets générés mentiraient alors sur leur origine — et cette mention est leur seul lien vers la version qui les a créés.
+
+```bash
+bash verifier-version.sh
+```
+
+Deux règles, pas une :
+
+| Situation | Attendu |
+|---|---|
+| Le commit porte un tag | `VERSION` doit valoir **exactement** ce tag |
+| Sinon | `VERSION` doit être **supérieure ou égale** au dernier tag |
+
+La seconde règle autorise la seule séquence viable : modifier `VERSION`, commiter, puis poser le tag. Exiger l'égalité en permanence l'interdirait.
+
+Un job CI le vérifie à chaque push, avec `fetch-depth: 0` — sans les tags, le contrôle passerait toujours.
+
 ### Le CHANGELOG s'engendre
 
 `CHANGELOG.md` n'est pas écrit à la main. Il est reconstruit depuis les messages de commit :
@@ -326,9 +345,9 @@ cd ~/Studio/studio-scripts
 bash -n init-project.sh
 
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
-shellcheck init-project.sh test-init-project.sh changelog.sh
+shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 151 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 158 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert

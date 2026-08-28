@@ -71,13 +71,13 @@ if grep -q 'set -Eeuo pipefail' "$SCRIPT"; then ok "set -Eeuo pipefail présent"
 # serait illisible et fragile.
 DEPOT=$(dirname "$SCRIPT")
 fautifs=""
-for f in "$SCRIPT" "$DEPOT/test-init-project.sh" "$DEPOT/changelog.sh"; do
+for f in "$SCRIPT" "$DEPOT/test-init-project.sh" "$DEPOT/changelog.sh" "$DEPOT/verifier-version.sh"; do
   [ -f "$f" ] || continue
   if grep -nE '^[^#]*\bsed\b' "$f" | grep -qv 'exempt-portabilite'; then   # exempt-portabilite
     fautifs="$fautifs $(basename "$f")"
   fi
 done
-if [ -z "$fautifs" ]; then ok "aucun appel à sed dans les trois scripts"; else ko "appel à sed :$fautifs (portabilité BSD/GNU rompue)"; fi   # exempt-portabilite
+if [ -z "$fautifs" ]; then ok "aucun appel à sed dans les quatre scripts"; else ko "appel à sed :$fautifs (portabilité BSD/GNU rompue)"; fi   # exempt-portabilite
 if grep -qE '^trap .*rollback.*ERR' "$SCRIPT"; then ok "trap ERR déclaré"; else ko "trap ERR absent"; fi
 if grep -qF 'rollback $LINENO "$BASH_COMMAND"' "$SCRIPT"; then ok "trap ERR transmet ligne et commande"; else ko "trap ERR sans diagnostic de cause"; fi
 
@@ -566,6 +566,33 @@ if bash "$CHG" --verifier >/dev/null 2>&1; then ko "dérive non détectée"; els
 bash "$CHG" >/dev/null 2>&1
 git add CHANGELOG.md 2>/dev/null && git commit -qm "docs: régénérer le CHANGELOG" 2>/dev/null
 if bash "$CHG" --verifier >/dev/null 2>&1; then ok "commit changelog-only exclu de lui-même"; else ko "le commit du changelog se référence"; fi
+
+echo ""
+echo "════════════════════════════════════════════════════════"
+echo " 13. COHÉRENCE VERSION / TAG"
+echo "════════════════════════════════════════════════════════"
+
+VER="$DEPOT/verifier-version.sh"
+if [ -f "$VER" ]; then ok "verifier-version.sh présent"; else ko "verifier-version.sh manquant"; fi
+if bash -n "$VER" 2>/dev/null; then ok "verifier-version.sh : syntaxe valide"; else ko "verifier-version.sh : syntaxe"; fi
+
+# Dépôt jouet portant un faux init-project.sh réduit à sa ligne VERSION :
+# le contrôle ne lit que celle-là, inutile d'embarquer le script entier.
+scenario() {   # scenario VERSION TAG TAGUE_SUR_HEAD
+  fresh "ver-$1-${2:-sans}-$3"
+  git init -q .
+  printf 'VERSION="%s"\n' "$1" > init-project.sh
+  git add init-project.sh 2>/dev/null; git commit -qm "init" 2>/dev/null
+  [ -n "$2" ] && git tag "$2"
+  if [ "$3" = non ]; then echo x > b.txt; git add b.txt 2>/dev/null; git commit -qm "feat: suite" 2>/dev/null; fi
+  bash "$VER" >/dev/null 2>&1
+}
+
+if scenario "1.0.0" "" oui; then ok "aucun tag : accepté"; else ko "aucun tag refusé à tort"; fi
+if scenario "1.0.0" "v1.0.0" oui; then ok "commit tagué, versions égales : accepté"; else ko "égalité refusée à tort"; fi
+if scenario "1.0.0" "v1.1.0" oui; then ko "divergence sur commit tagué non détectée"; else ok "commit tagué, divergence : refusée"; fi
+if scenario "1.1.0" "v1.0.0" non; then ok "bump en avance du tag : accepté"; else ko "bump en avance refusé à tort"; fi
+if scenario "1.0.0" "v1.2.0" non; then ko "VERSION en retard non détectée"; else ok "VERSION en retard : refusée"; fi
 
 echo ""
 echo "════════════════════════════════════════════════════════"
