@@ -427,6 +427,20 @@ Une seule exception, assumée : `docs/security/owasp.md` **s'enrichit** au lieu 
 
 **Sécurisé** - refuse de s'exécuter depuis `~` ou `/`.
 
+## Domaine de validité
+
+Ce dépôt est conçu pour une personne à la fois. Ce n'est pas un défaut, c'est une hypothèse — mais elle n'était écrite nulle part, et c'est le genre de chose qu'on découvre le jour où quelqu'un d'autre clone.
+
+| Choix | Tient à une personne | S'effrite à plusieurs |
+|---|---|---|
+| `CHANGELOG.md merge=union` | deux entrées s'empilent au lieu de conflitter | ce pilote **ne conflite jamais** : deux réécritures de la même ligne s'empilent en silence, et une entrée peut disparaître sans qu'on le voie |
+| Numérotation des ADR | `0002` suit `0001` | deux branches créent chacune `0002`, avec des noms de fichier différents : git ne signale le conflit que sur l'index |
+| Relancer le script pour rattraper | tu sais ce que tu as tapé | personne ne sait avec quels flags le projet a été créé — d'où le refus qui les relit sur le disque, qui est un palliatif, pas une solution |
+| Commit initial local, sans remote | tu pousses quand tu veux | rien ne garantit que le dépôt distant existe, ni qu'il porte le même contenu |
+| `--no-docs` tout ou rien | ton projet, ton choix | aucune granularité pour une équipe qui voudrait les ADR sans l'OWASP |
+
+Aucun de ces points n'est corrigé, et c'est délibéré : ce serait du travail pour un besoin qui n'existe pas. Ils sont listés pour qu'un ajout futur sache contre quoi il se heurte — et pour que la première personne à travailler à deux sur un projet généré ne l'apprenne pas dans un conflit de merge.
+
 ## Ce que le script ne fait pas
 
 - **Aucun remote, aucun push.** Le commit initial reste local. Créer le dépôt distant et le lier est une décision qui t'appartient.
@@ -445,6 +459,37 @@ Une seule exception, assumée : `docs/security/owasp.md` **s'enrichit** au lieu 
   Le repère est le fichier généré (`.gitlab-ci.yml`, `.github/workflows/changelog.yml`), jamais le dossier : un `.github/` existe dans quantité de dépôts pour `dependabot.yml` ou `CODEOWNERS`, et le prendre pour un signal ferait crier au faux positif sur un projet GitLab parfaitement sain.
 
   Un scaffold est un point de départ, pas une dépendance. Le jour où il sait réécrire les fichiers d'un projet, il faut arbitrer entre ta version et la sienne : un `CLAUDE.md` personnalisé devient un conflit à résoudre, et l'outil se met à réclamer quelque chose au projet au lieu de lui donner. La structure est posée une fois ; ensuite le projet vit sa vie.
+
+## Ce qui mérite sa place
+
+Chaque fichier généré est un fichier à maintenir, multiplié par le nombre de projets. Le script en pose dix-neuf. Aucun n'a été ajouté à la légère — et c'est exactement comme ça qu'un outil s'alourdit : jamais par une mauvaise décision, toujours par une suite de bonnes.
+
+D'où une règle d'entrée, du même ordre que celle des options :
+
+> **Un fichier entre dans le scaffold s'il porte un déclencheur d'`AGENTS.md`, s'il est un contrôle CI, ou s'il rend l'un des deux applicable.**
+
+Elle se vérifie sur l'inventaire complet :
+
+| Fichier | Ce qui le justifie |
+|---|---|
+| `docs/architecture.md` | déclencheur « une couche ou une dépendance apparaît » |
+| `docs/security/owasp.md` | déclencheur « une feature touche l'auth ou des données » |
+| `docs/adr/` | déclencheur « une décision est tranchée » |
+| `docs/adr/nouvel-adr.sh` | rend ce déclencheur applicable en une commande |
+| `design/contexte.md` | déclencheur « une maquette introduit une valeur absente » |
+| `CHANGELOG.md` | déclencheur « une PR est prête », et l'objet du contrôle |
+| `.ci/check-changelog.sh` | le contrôle lui-même |
+| `.github/` · `.gitlab/` | ce qui déclenche le contrôle, et le rappelle à l'ouverture |
+| `AGENTS.md` | porte les déclencheurs |
+| `CLAUDE.md` | le pont sans lequel aucun agent ne les lit |
+| `docs/README.md` · `brief/README.md` | disent quand ouvrir les précédents |
+| `.gitattributes` · `.gitignore` · `.gitkeep` | infrastructure, pas du contenu |
+
+**Un futur ajout se mesure à cette table.** Un « helper de release », un modèle de rapport, un fichier de configuration d'outil : aucun ne passerait, et c'est le but.
+
+> ⚠️ **La seule exception, et elle est connue.** Le `settings.json` du dossier `.claude/` est généré à `{}`. Aucun déclencheur, aucun contrôle : c'est un `.gitkeep` sous un nom qui promet une configuration. Soit il porte quelque chose, soit il dit ce qu'il est. La règle sert précisément à faire remonter ce genre de chose.
+
+Le décompte des fichiers commités est figé dans la suite de tests — dix-huit aujourd'hui. Ce test échoue à chaque ajout : c'est voulu, c'est le moment où on se demande si le dernier fichier valait sa place.
 
 ## Les modèles
 
