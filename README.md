@@ -89,7 +89,7 @@ design/
 └── contexte.md         - design system du projet (couleurs, typo, spacing…)
 docs/
 ├── README.md           - index : quel fichier ouvrir et quand
-├── architecture.md     - les cinq piliers, à remplir au démarrage
+├── architecture.md     - les six piliers, à remplir au démarrage
 ├── security/owasp.md   - checklist OWASP, à remplir feature par feature
 └── adr/
     ├── README.md       - index des décisions
@@ -151,6 +151,17 @@ Ce dernier point n'est pas décoratif. Sans lui, un agent à qui on demande de �
 **Pourquoi deux fichiers.** `AGENTS.md` est la convention neutre, lue par plusieurs agents. Claude Code, lui, [lit `CLAUDE.md` et non `AGENTS.md`](https://code.claude.com/docs/en/memory) : le `CLAUDE.md` généré n'est donc qu'une ligne, `@AGENTS.md`, qui importe le premier. Les instructions propres à Claude Code se placent sous cet import.
 
 Un lien symbolique ferait la même chose, mais exige les droits administrateur ou le mode développeur sous Windows — écarté pour un outil censé fonctionner partout.
+
+**Si un `CLAUDE.md` existe déjà** — le cas normal sur un projet en cours — il est conservé tel quel, et le pont n'est pas ajouté : un import glissé dans ton fichier changerait ce que l'agent lit sans que tu l'aies demandé. `AGENTS.md` serait alors créé mais lu par personne, ce que rien ne signalait. Le script le dit maintenant en fin de sortie :
+
+```
+⚠️  ./CLAUDE.md ne contient pas @AGENTS.md : les règles de maintenance
+   d'AGENTS.md ne seront lues par aucun agent. Ajouter l'import en tête
+   de ton CLAUDE.md - le script ne modifie pas un fichier que tu as
+   écrit, même pour une seule ligne.
+```
+
+La détection cherche la chaîne `@AGENTS.md` n'importe où dans le fichier, pas une ligne exacte : l'import peut être indenté ou suivi d'un commentaire, seule sa présence compte.
 
 > Le `CLAUDE.md` généré avait été retiré parce qu'il n'aurait contenu que des placeholders. L'objection ne tient plus : il ne contient aucun contenu, il pointe. Et `AGENTS.md` porte des règles utiles dès la première seconde.
 
@@ -256,6 +267,9 @@ Une seule exception, assumée : `docs/security/owasp.md` **s'enrichit** au lieu 
 - **Aucune stack.** Ni `npm init`, ni framework, ni gestionnaire de paquets : le script ne présume pas de la techno. Il pose la structure de cadrage, tu poses le code.
 - **Aucune instruction propre au projet.** `AGENTS.md` porte les règles de maintenance, pas la description de ta stack. Lancer `/init` une fois celle-ci en place — voir [AGENTS.md, et CLAUDE.md comme pont](#agentsmd-et-claudemd-comme-pont).
 - **Aucun `git add` sur un dépôt existant.** Les fichiers sont créés sur le disque, l'index n'est pas touché : c'est à toi de relire puis d'ajouter.
+- **Aucune mise à jour rétroactive.** Un projet généré ne suit pas les versions suivantes du script. Relancer `init-project` dedans **ajoute ce qui manque et ne touche à rien d'autre** — c'est le seul rattrapage, et il est volontairement additif : un projet né en v1.0.0 récupère l'`AGENTS.md` de la v1.1.0, ses fichiers d'origine restent dans leur version d'origine, et le mélange est un état normal.
+
+  Un scaffold est un point de départ, pas une dépendance. Le jour où il sait réécrire les fichiers d'un projet, il faut arbitrer entre ta version et la sienne : un `CLAUDE.md` personnalisé devient un conflit à résoudre, et l'outil se met à réclamer quelque chose au projet au lieu de lui donner. La structure est posée une fois ; ensuite le projet vit sa vie.
 
 ## Les modèles
 
@@ -386,7 +400,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 171 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 175 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert
