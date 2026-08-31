@@ -271,6 +271,29 @@ if [ ! -d "$TEMPLATES" ]; then
 fi
 
 # ----------------------------------------------------------------------------
+# ----------------------------------------------------------------------------
+# ----------------------------------------------------------------------------
+# Les signaux d'un projet déjà échafaudé
+#
+# Source unique : le refus les lit pour suggérer les flags d'origine, et
+# l'avertissement de contradiction pour repérer une forge qui jure avec le
+# disque. Deux copies de cette liste divergeraient un jour.
+#
+# Le repère est toujours un fichier que CE script génère, jamais un dossier :
+# un .github/ existe dans quantité de dépôts pour dependabot ou CODEOWNERS, et
+# le prendre pour un signal ferait crier au faux positif sur un projet GitLab
+# parfaitement sain.
+#
+# L'OWASP se lit par la première colonne du tableau, `| A01 ` et `| M1 ` : la
+# seule chose qui ne bouge jamais dans ce fichier, les autres colonnes étant
+# remplies à la main.
+# ----------------------------------------------------------------------------
+a_du_gitlab() { [ -f ./.gitlab-ci.yml ] || [ -f ./.gitlab/merge_request_templates/Default.md ]; }
+a_du_github() { [ -f ./.github/workflows/changelog.yml ] || [ -f ./.github/pull_request_template.md ]; }
+a_owasp_web()    { [ -f ./docs/security/owasp.md ] && grep -q '^| A01 ' ./docs/security/owasp.md; }
+a_owasp_mobile() { [ -f ./docs/security/owasp.md ] && grep -q '^| M1 '  ./docs/security/owasp.md; }
+
+# ----------------------------------------------------------------------------
 # Les choix obligatoires
 #
 # Placé APRÈS les garde-fous : un script copié seul, ou lancé depuis ~, a un
@@ -289,13 +312,52 @@ if [ "$GITHUB" = false ] && [ "$GITLAB" = false ]; then FORGE_MANQUANTE=true; fi
 if [ "$WITH_DOCS" = true ] && { [ "$OWASP_MANQUANT" = true ] || [ "$FORGE_MANQUANTE" = true ]; }; then
   echo "⚠️  Il manque un choix, et le script ne le fait pas à ta place."
   echo ""
-  if [ "$OWASP_MANQUANT" = true ]; then
+
+  # Un projet déjà échafaudé porte la réponse sur son disque. Ne pas la lire
+  # reviendrait à faire deviner à l'utilisateur ce que le script sait déjà -
+  # et six mois après la création, personne ne se souvient des flags tapés.
+  RECONNU=false
+  if a_owasp_web || a_owasp_mobile || a_du_github || a_du_gitlab; then RECONNU=true; fi
+
+  if [ "$RECONNU" = true ]; then
+    echo "   Ce projet porte déjà :"
+    if a_owasp_web;    then echo "      docs/security/owasp.md, section Web      → --web"; fi
+    if a_owasp_mobile; then echo "      docs/security/owasp.md, section Mobile   → --mobile"; fi
+    if a_du_github;    then echo "      .github/ (template PR, job Actions)      → --github"; fi
+    if a_du_gitlab;    then echo "      .gitlab-ci.yml                           → --gitlab"; fi
+    echo ""
+  fi
+
+  # La commande n'est suggérée que si les DEUX axes se lisent sur le disque :
+  # en suggérer une incomplète la ferait refuser à son tour, ce qui serait
+  # une façon coûteuse de ne rien dire.
+  SUGGESTION=""
+  if a_owasp_web;    then SUGGESTION="$SUGGESTION --web"; fi
+  if a_owasp_mobile; then SUGGESTION="$SUGGESTION --mobile"; fi
+  if a_du_github;    then SUGGESTION="$SUGGESTION --github"; fi
+  if a_du_gitlab;    then SUGGESTION="$SUGGESTION --gitlab"; fi
+
+  COMPLETE=false
+  if { a_owasp_web || a_owasp_mobile; } && { a_du_github || a_du_gitlab; }; then COMPLETE=true; fi
+
+  if [ "$COMPLETE" = true ]; then
+    # Projet reconnu : on remplace le catalogue par le rappel, on ne l'empile
+    # pas dessus. Ici on ne choisit pas, on se souvient.
+    echo "   La commande qui l'a créé était donc :"
+    echo "      init-project$SUGGESTION"
+    echo ""
+    echo "   Ajoute --simuler pour voir ce qu'une relance changerait."
+    exit 1
+  fi
+
+  # Projet neuf, ou moitié lisible : le catalogue, pour l'axe encore inconnu.
+  if [ "$OWASP_MANQUANT" = true ] && ! a_owasp_web && ! a_owasp_mobile; then
     echo "   Référentiel OWASP   --web      le Top 10 web"
     echo "                       --mobile   le Mobile Top 10"
     echo "                       les deux   un monorepo qui porte les deux surfaces"
     echo ""
   fi
-  if [ "$FORGE_MANQUANTE" = true ]; then
+  if [ "$FORGE_MANQUANTE" = true ] && ! a_du_github && ! a_du_gitlab; then
     echo "   Forge               --github   template de PR + job Actions"
     echo "                       --gitlab   template de MR + job GitLab CI"
     echo ""
@@ -336,13 +398,13 @@ fi
 # GitLab parfaitement sain.
 # ----------------------------------------------------------------------------
 if [ "$GITHUB" = true ] && [ "$GITLAB" = false ]; then
-  if [ -f ./.gitlab-ci.yml ] || [ -f ./.gitlab/merge_request_templates/Default.md ]; then
+  if a_du_gitlab; then
     echo "⚠️  --github demandé, mais ce projet porte déjà une config GitLab."
     echo "    Les deux vont cohabiter. Si c'est une faute de frappe, arrête ici."
   fi
 fi
 if [ "$GITLAB" = true ] && [ "$GITHUB" = false ]; then
-  if [ -f ./.github/workflows/changelog.yml ] || [ -f ./.github/pull_request_template.md ]; then
+  if a_du_github; then
     echo "⚠️  --gitlab demandé, mais ce projet porte déjà une config GitHub."
     echo "    Les deux vont cohabiter. Si c'est une faute de frappe, arrête ici."
   fi
@@ -949,7 +1011,6 @@ fi
 # Ne sont ignorés que les fichiers personnels ou qui ne t'appartiennent pas :
 #   - brief/                      -> documents client, ne quittent pas la machine
 #   - .claude/settings.local.json -> permissions perso, écrit par Claude Code
-#   - .graft/                     -> cache d'index de Graft, reconstructible
 #
 # Volontairement PAS ignorés :
 #   - design/maquettes/  → sorties d'Alexis, non reproductibles à l'identique,
@@ -965,7 +1026,7 @@ if [ ! -f ./.gitignore ]; then
   CREATED_FILES+=("./.gitignore")
 fi
 
-for entry in "brief/" ".claude/settings.local.json" ".graft/"; do
+for entry in "brief/" ".claude/settings.local.json"; do
   if [ ! -f ./.gitignore ] || ! grep -qxF "$entry" ./.gitignore; then
     if [ "$SIMULER" = false ]; then echo "$entry" >> ./.gitignore; fi
     ADDED_GITIGNORE_ENTRIES+=("$entry")
@@ -992,7 +1053,6 @@ echo "   ./brief/             - documents client (ignorés par git)"
 echo "   ./.claude/           - config, skills et agents (commité)"
 echo "   ./AGENTS.md          - règles de maintenance pour les agents (commité)"
 echo "   ./.claude/settings.local.json - perso (ignoré par git)"
-echo "   ./.graft/            - cache d'index Graft (ignoré par git)"
 if [ "$WITH_DOCS" = true ]; then
   echo "   ./docs/architecture.md   - les six piliers, à remplir au démarrage"
   echo "   ./docs/security/owasp.md - checklist, à remplir feature par feature"

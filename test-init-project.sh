@@ -185,6 +185,42 @@ out=$(bash "$SCRIPT" --web 2>&1); rc=$?
 check "référentiel seul : refusé" "$rc" "1"
 if echo "$out" | grep -q "^   Forge"; then ok "référentiel seul : seule la forge est réclamée"; else ko "forge non réclamée"; fi
 
+# Un projet déjà échafaudé porte la réponse sur son disque. Le refus la lit et
+# reconstruit la commande d'origine - sans rien décider : elle se retape à la
+# main, et c'est ce geste qui fait qu'on la regarde au lieu de la subir.
+fresh sug-neuf
+out=$(bash "$SCRIPT" 2>&1)
+if echo "$out" | grep -q "Ce projet porte déjà"; then ko "projet neuf : suggestion sortie de nulle part"; else ok "projet neuf : aucune suggestion"; fi
+if echo "$out" | grep -q "Référentiel OWASP"; then ok "projet neuf : le catalogue est affiché"; else ko "catalogue absent"; fi
+
+fresh sug-existant && bash "$SCRIPT" --web --gitlab >/dev/null 2>&1
+out=$(bash "$SCRIPT" 2>&1)
+if echo "$out" | grep -q -- "init-project --web --gitlab"; then ok "projet existant : commande d'origine reconstruite"; else ko "commande non suggérée"; fi
+if echo "$out" | grep -q "Référentiel OWASP   --web"; then ko "catalogue empilé sur la suggestion"; else ok "projet reconnu : le catalogue laisse la place au rappel"; fi
+if echo "$out" | grep -q -- "--simuler"; then ok "suggestion : renvoie vers --simuler"; else ko "--simuler non mentionné"; fi
+
+fresh sug-mobile && bash "$SCRIPT" --mobile --github >/dev/null 2>&1
+out=$(bash "$SCRIPT" 2>&1)
+if echo "$out" | grep -q -- "init-project --mobile --github"; then ok "suggestion : mobile + github reconnus"; else ko "mauvaise suggestion"; fi
+
+fresh sug-deux && bash "$SCRIPT" --web --mobile --gitlab >/dev/null 2>&1
+out=$(bash "$SCRIPT" 2>&1)
+if echo "$out" | grep -q -- "init-project --web --mobile --gitlab"; then ok "suggestion : les deux référentiels rendus"; else ko "référentiel manquant dans la suggestion"; fi
+
+# Un seul axe lisible : on montre ce qu'on a trouvé, mais pas de commande -
+# incomplète, elle serait refusée à son tour.
+fresh sug-moitie && mkdir -p .github/workflows && : > .github/workflows/changelog.yml
+out=$(bash "$SCRIPT" 2>&1)
+if echo "$out" | grep -q "Ce projet porte déjà"; then ok "moitié lisible : la forge trouvée est montrée"; else ko "détection partielle muette"; fi
+if echo "$out" | grep -q "Référentiel OWASP"; then ok "moitié lisible : catalogue pour l'axe inconnu"; else ko "catalogue absent sur l'axe inconnu"; fi
+if echo "$out" | grep -q "La commande qui l'a créé"; then ko "commande incomplète suggérée"; else ok "moitié lisible : aucune commande suggérée"; fi
+if echo "$out" | grep -q "^   Forge  "; then ko "forge réclamée alors qu'elle est lisible"; else ok "moitié lisible : la forge n'est pas re-cataloguée"; fi
+
+# Le repère est le fichier généré, jamais le dossier.
+fresh sug-faux-positif && mkdir -p .github && echo "* @moi" > .github/CODEOWNERS
+out=$(bash "$SCRIPT" 2>&1)
+if echo "$out" | grep -q "Ce projet porte déjà"; then ko "faux positif : .github/CODEOWNERS pris pour un signal"; else ok ".github/CODEOWNERS : pas un signal"; fi
+
 # --no-docs se suffit : sans docs/ il n'y a ni checklist ni CHANGELOG, donc
 # aucun des deux choix ne s'applique. L'exiger quand même serait de la
 # cérémonie pure.
@@ -271,7 +307,7 @@ bash "$SCRIPT" --web --github >/dev/null 2>&1
 if grep -q "MODIFIÉ PAR L'UTILISATEUR" docs/architecture.md; then ok "2e run : architecture.md non écrasé"; else ko "architecture.md écrasé"; fi
 if grep -q "note perso" design/contexte.md; then ok "2e run : contexte.md non écrasé"; else ko "contexte.md écrasé"; fi
 if grep -q '\[1.0.0\]' CHANGELOG.md; then ok "2e run : CHANGELOG.md non écrasé"; else ko "CHANGELOG.md écrasé"; fi
-check "2e run : pas de doublon .gitignore" "$(wc -l < .gitignore | tr -d ' ')" "3"
+check "2e run : pas de doublon .gitignore" "$(wc -l < .gitignore | tr -d ' ')" "2"
 
 fresh idem-variante && bash "$SCRIPT" --web --github >/dev/null 2>&1
 bash "$SCRIPT" --mobile --github --github >/dev/null 2>&1
@@ -294,7 +330,7 @@ if [ -f docs/perso.md ]; then ok "docs/ préexistant : contenu préservé"; else
 fresh pre-gitignore && printf 'node_modules/\n*.log\n' > .gitignore
 bash "$SCRIPT" --web --github >/dev/null 2>&1
 if grep -qx 'node_modules/' .gitignore; then ok ".gitignore préexistant : lignes conservées"; else ko "lignes perdues"; fi
-check ".gitignore : 3 entrées ajoutées" "$(wc -l < .gitignore | tr -d ' ')" "5"
+check ".gitignore : 2 entrées ajoutées" "$(wc -l < .gitignore | tr -d ' ')" "4"
 
 fresh pre-claude-ignore && printf '.claude/\n' > .gitignore
 bash "$SCRIPT" --web --github >/dev/null 2>&1

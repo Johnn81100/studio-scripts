@@ -105,6 +105,53 @@ bash ~/Studio/studio-scripts/init-project.sh --web --github
 
 Une option inconnue est refusée avec la liste des options valides, sans rien créer.
 
+
+### Le refus se souvient à ta place
+
+Sur un projet **neuf**, le refus déroule le catalogue : tu choisis, il faut voir
+les options. Sur un projet **déjà échafaudé**, tu ne choisis pas — tu te
+souviens. Le disque porte la réponse, le refus la lit :
+
+```
+⚠️  Il manque un choix, et le script ne le fait pas à ta place.
+
+   Ce projet porte déjà :
+      docs/security/owasp.md, section Web      → --web
+      docs/security/owasp.md, section Mobile   → --mobile
+      .gitlab-ci.yml                           → --gitlab
+
+   La commande qui l'a créé était donc :
+      init-project --web --mobile --gitlab
+
+   Ajoute --simuler pour voir ce qu'une relance changerait.
+```
+
+Le catalogue **laisse la place** au rappel au lieu de s'empiler dessus — un
+message de quinze lignes qui en gagne six n'est plus lu par personne.
+
+Le script ne décide toujours rien : la commande se retape à la main. C'est ce
+geste qui fait qu'on la regarde, là où un défaut appliqué en silence ne se
+découvre que six mois plus tard.
+
+**Si un seul axe est lisible** — une forge trouvée mais pas de checklist OWASP —
+le bloc « porte déjà » montre ce qui a été trouvé, et le catalogue ne subsiste
+que pour l'axe inconnu. Aucune commande n'est suggérée dans ce cas : incomplète,
+elle serait refusée à son tour, ce qui serait une façon coûteuse de ne rien dire.
+
+Les signaux sont les mêmes que ceux de l'avertissement de contradiction, et
+vivent au même endroit dans le script — quatre fonctions, une seule source. Deux
+copies de cette liste divergeraient un jour.
+
+| Signal | Conclusion |
+|---|---|
+| `.gitlab-ci.yml`, `.gitlab/merge_request_templates/Default.md` | `--gitlab` |
+| `.github/workflows/changelog.yml`, `.github/pull_request_template.md` | `--github` |
+| ligne `\| A01 ` dans `docs/security/owasp.md` | `--web` |
+| ligne `\| M1 ` dans `docs/security/owasp.md` | `--mobile` |
+
+Jamais le dossier `.github/` : il existe dans quantité de dépôts pour
+`dependabot.yml` ou `CODEOWNERS`, et le prendre pour un signal ferait crier au
+faux positif sur un projet GitLab parfaitement sain.
 ### `--simuler` — voir avant d'écrire
 
 ```bash
@@ -172,7 +219,7 @@ CHANGELOG.md            - historique des versions, format Keep a Changelog
 
 **Commité :** tout, sauf ce qui suit.
 
-**Ignoré par git :** `brief/` (documents client), `.claude/settings.local.json` (permissions personnelles, écrit automatiquement par Claude Code) et `.graft/` (cache d'index de [Graft](https://github.com/amaar-mc/graft), reconstructible et propre à chaque machine).
+**Ignoré par git :** `brief/` (documents client) et `.claude/settings.local.json` (permissions personnelles, écrit automatiquement par Claude Code).
 
 Les maquettes sont versionnées : produites par un LLM, elles ne sont pas reproductibles à l'identique - ce sont des sources, pas des artefacts.
 
@@ -496,7 +543,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 207 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 219 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert
