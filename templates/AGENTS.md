@@ -17,7 +17,7 @@ Proposer, pas décider. Le contenu se relit avec le client.
 
 | Quand | Quoi mettre à jour |
 |---|---|
-| Une décision technique structurante est tranchée | un ADR dans `docs/adr/`, sur le modèle `0000-template.md`, plus une ligne dans `docs/adr/README.md` |
+| Une décision technique structurante est tranchée | `bash docs/adr/nouvel-adr.sh "titre de la décision"`, puis remplir les quatre sections du fichier créé |
 | Une feature touche l'authentification, des données personnelles ou des entrées non fiables | la ligne correspondante de `docs/security/owasp.md`, colonne « Où c'est traité » renseignée avec le fichier réel |
 | Une couche, un module ou une dépendance externe apparaît | relire `docs/architecture.md` et vérifier si une réponse déjà écrite est devenue fausse |
 | Une maquette introduit une couleur, un espacement ou un composant absent du design system | `design/contexte.md`, avant de terminer |

@@ -106,6 +106,62 @@ bash ~/Studio/studio-scripts/init-project.sh --web --github
 Une option inconnue est refusée avec la liste des options valides, sans rien créer.
 
 
+
+### Écrire un ADR : `nouvel-adr.sh`
+
+```bash
+bash docs/adr/nouvel-adr.sh "Utiliser Postgres plutôt que Mongo"
+```
+
+```
+✅ docs/adr/0002-utiliser-postgres-plutot-que-mongo.md - créé (Proposé)
+   docs/adr/README.md - ligne ajoutée au tableau
+
+💡 Reste à remplir : Contexte, Décision, Alternatives écartées, Conséquences.
+```
+
+`AGENTS.md` portait le déclencheur, `0000-template.md` le format — entre les deux
+il restait cinq gestes : trouver le numéro suivant, copier le modèle, fabriquer
+le nom de fichier, remplacer titre, date et statut, ajouter la ligne d'index.
+C'est là que les ADR meurent. Pas par désaccord sur leur utilité : par cinq
+gestes de trop, au moment précis où on veut retourner coder.
+
+Le helper fait le mécanique et **rien d'autre**. Les quatre sections restent
+vides — un ADR pré-rempli serait exactement ce que l'interdit d'`AGENTS.md`
+proscrit, un arbitrage qui n'a pas eu lieu.
+
+| Il fait | Il ne fait pas |
+|---|---|
+| numéro suivant, sur quatre chiffres | le contenu |
+| nom de fichier depuis le titre | `git add` |
+| titre, date du jour, statut `Proposé` | ouvrir un éditeur |
+| la ligne du tableau de `README.md` | passer un ADR à `Accepté` |
+
+Le passage de `Proposé` à `Accepté` se fait à la main, dans le fichier et dans
+l'index. C'est un arbitrage, pas un geste mécanique, et un `--accepter`
+donnerait l'illusion que valider une décision est une commande.
+
+**Il refuse** plutôt que d'écraser : sans titre, sans `0000-template.md` à côté
+de lui, si un ADR porte déjà ce titre, ou si le titre ne donne aucun nom de
+fichier utilisable. Et il est transactionnel — si la ligne d'index ne peut pas
+être écrite, le fichier créé est retiré. Un ADR absent de l'index est pire qu'un
+ADR non créé : il ne se voit pas.
+
+Le titre garde ses accents dans l'index, le nom de fichier non :
+`"Élève & Cie : l'API REST"` donne `0003-eleve-cie-l-api-rest.md`.
+
+> **Numérotation séquentielle, et sa limite.** Deux personnes qui créent un ADR
+> chacune sur sa branche obtiennent toutes les deux `0002`. Git signalera le
+> conflit sur `README.md`, mais pas sur les deux fichiers, qui portent des noms
+> différents. L'alternative serait un horodatage en guise de numéro, illisible
+> dans un index. C'est documenté, pas corrigé.
+
+**Il ne se déclenche jamais seul.** Ni hook, ni job CI : aucun diff ne permet de
+détecter qu'une décision structurante vient d'être prise, et c'est bien pourquoi
+c'est un déclencheur écrit en français plutôt qu'un contrôle automatique. Il est
+appelé par toi, ou par l'agent qui lit le tableau d'`AGENTS.md` — lequel nomme
+désormais la commande. Sans ça l'outil existerait et personne ne le connaîtrait,
+le même piège que l'`AGENTS.md` créé sans son pont dans `CLAUDE.md`.
 ### Le refus se souvient à ta place
 
 Sur un projet **neuf**, le refus déroule le catalogue : tu choisis, il faut voir
@@ -202,6 +258,7 @@ docs/
 └── adr/
     ├── README.md       - index des décisions
     ├── 0000-template.md
+    ├── nouvel-adr.sh    - crée un ADR numéroté et l'inscrit dans l'index
     └── 0001-utiliser-les-adr.md
 .ci/
 └── check-changelog.sh  - vérifie qu'une entrée CHANGELOG accompagne la PR/MR
@@ -543,7 +600,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 219 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 241 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert
