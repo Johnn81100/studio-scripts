@@ -12,6 +12,11 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 > `git log` - l'y recopier obligerait à régénérer ce fichier à chaque
 > commit, pour une information qui existe déjà.
 
+## [2.0.0] - 2026-08-31
+
+### Ajouté
+- --web/--mobile et --github/--gitlab obligatoires
+
 ## [1.2.0] - 2026-08-31
 
 ### Ajouté
