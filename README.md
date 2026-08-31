@@ -394,7 +394,7 @@ bash changelog.sh              # écrit CHANGELOG.md
 bash changelog.sh --verifier   # compare sans écrire, sort 1 si périmé
 ```
 
-C'est possible parce que tous les commits suivent la convention `type: sujet`. Les types sont rangés en rubriques Keep a Changelog — `feat` dans Ajouté, `fix` dans Corrigé, `refactor` dans Modifié — et un type absent de la table n'apparaît pas.
+C'est possible parce que tous les commits suivent la convention `type: sujet`. Les types sont rangés en rubriques Keep a Changelog — `feat` dans Ajouté, `fix` dans Corrigé, `refactor` dans Modifié — et un type absent de la table n’apparaît pas. C’est un filtre, pas un oubli : `release:`, utilisé pour les commits de bump, est délibérément hors table pour cette raison — voir [Publier une version](#publier-une-version).
 
 **Seules les versions taguées y figurent.** Il n'y a pas de section « Non publié » : elle aurait recopié `git log` à l'identique, sans rien y ajouter, et surtout elle aurait changé à chaque commit — obligeant à régénérer le fichier en permanence.
 
@@ -416,14 +416,36 @@ Un commit qui ne touche que `CHANGELOG.md` est exclu du CHANGELOG — sans quoi 
 ### Publier une version
 
 ```bash
-# 1. décider du palier, éditer VERSION dans init-project.sh
+# 1. le travail lui-même
 git commit -am "feat: ..."
-git tag -a v1.1.0 -m "..."
+
+# 2. le palier, dans son propre commit
+#    (décider mineure ou majeure, éditer VERSION dans init-project.sh)
+git commit -am "release: 2.0.0"
+
+# 3. le tag, sur ce commit-là
+git tag -a v2.0.0 -m "..."
+
+# 4. le CHANGELOG, que le tag vient de faire exister
 bash changelog.sh
-git commit -am "docs: CHANGELOG v1.1.0"
+git commit -am "docs: CHANGELOG v2.0.0"
 ```
 
 Le tag se pose **avant** la régénération : c'est lui qui fait exister la section.
+
+**Pourquoi le bump a son propre commit.** Le tag pointe alors sur un commit dont tout le contenu dit « ceci est la release », et le commit de feature reste transportable — cherry-pickable ailleurs sans traîner un numéro de version qui n'a de sens que sur `main`.
+
+**Pourquoi `release:` et pas `chore:`.** Parce que le type décide de ce qui entre dans le CHANGELOG. `chore` est mappé sur *Interne*, et le bump y produisait une ligne qui ne dit rien :
+
+```
+## [1.2.0] - 2026-08-31      ← le titre porte déjà la version
+### Interne
+- VERSION 1.2.0              ← et cette ligne la répète
+```
+
+`release` n'est dans aucune rubrique, donc le commit n'apparaît pas — le mécanisme prévu par la table, utilisé pour ce qu'il est.
+
+> ⚠️ **Ne pas ajouter `release` aux `RUBRIQUES`** par souci d'exhaustivité : c'est précisément son absence qui le rend utile. Et ne pas retirer `chore` de la table pour obtenir le même effet — il porte de vraies entrées, comme `chore: ajouter .gitattributes (eol=lf)` en v1.0.0, qui disparaîtraient d'une version déjà publiée.
 
 ## Après avoir modifié le script
 
