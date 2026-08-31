@@ -741,6 +741,27 @@ else
 fi
 
 # ----------------------------------------------------------------------------
+# docs/adr/nouvel-adr.sh - le helper qui rend le déclencheur applicable
+#
+# AGENTS.md dit « une décision tranchée -> un ADR ». Entre la règle et le
+# fichier, il y avait cinq gestes : trouver le numéro suivant, copier le
+# modèle, fabriquer le nom de fichier, remplacer titre/date/statut, ajouter la
+# ligne d'index. C'est là que les ADR meurent - pas par désaccord sur leur
+# utilité, par cinq gestes de trop au moment où on veut retourner coder.
+#
+# Livré dans le projet et non dans studio-scripts : le déclencheur voyage avec
+# le dépôt, l'outil doit voyager avec lui. Sinon un dev qui clone a la règle
+# sans le moyen de l'appliquer.
+# ----------------------------------------------------------------------------
+if [ ! -f ./docs/adr/nouvel-adr.sh ]; then
+  rendre "$TEMPLATES/docs/adr/nouvel-adr.sh" ./docs/adr/nouvel-adr.sh
+  CREATED_FILES+=("./docs/adr/nouvel-adr.sh")
+  echo "   ./docs/adr/nouvel-adr.sh - $CREE"
+else
+  echo "   ./docs/adr/nouvel-adr.sh - déjà présent, conservé"
+fi
+
+# ----------------------------------------------------------------------------
 # docs/adr/README.md - vue d'ensemble
 # Répond au confort du fichier unique (tout voir d'un coup d'œil) sans en
 # payer les coûts : un fichier par décision, un index pour les parcourir.

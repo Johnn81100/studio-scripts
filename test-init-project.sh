@@ -456,7 +456,7 @@ echo " 8. CONTENU GÉNÉRÉ"
 echo "════════════════════════════════════════════════════════"
 
 fresh contenu && bash "$SCRIPT" --web --github >/dev/null 2>&1
-check "docs/ : 6 fichiers" "$(find docs -type f | wc -l | tr -d ' ')" "6"
+check "docs/ : 7 fichiers" "$(find docs -type f | wc -l | tr -d ' ')" "7"
 if [ -d brief ]; then ok "brief/ créé"; else ko "brief/ manquant"; fi
 if [ -f brief/README.md ]; then ok "brief/README.md créé"; else ko "brief/README.md manquant"; fi
 if grep -q "^## 1. Fiabilité" docs/architecture.md; then ok "6 piliers : présents"; else ko "piliers manquants"; fi
@@ -501,10 +501,11 @@ echo " 9. GIT"
 echo "════════════════════════════════════════════════════════"
 
 fresh git-commit && bash "$SCRIPT" --web --github >/dev/null 2>&1
-check "commit initial : 17 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "17"
+
 if git ls-files | grep -qx 'design/maquettes/.gitkeep'; then ok "design/maquettes/ commité via .gitkeep"; else ko ".gitkeep absent du commit"; fi
 if git ls-files | grep -q '.claude/settings.json'; then ok "settings.json commité"; else ko "settings.json non commité"; fi
 if git ls-files | grep -qx 'CHANGELOG.md'; then ok "CHANGELOG.md commité"; else ko "CHANGELOG.md non commité"; fi
+check "commit initial : 18 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "18"
 echo '{}' > .claude/settings.local.json
 if git check-ignore -q .claude/settings.local.json; then ok "settings.local.json ignoré"; else ko "settings.local.json suivi (mauvais)"; fi
 mkdir -p design/maquettes && echo "<html>" > design/maquettes/ecran.html
@@ -524,7 +525,7 @@ echo "CLE=valeur-bidon" > .env; echo "brouillon" > notes.txt
 mkdir -p src && echo "x" > src/vieux.js
 bash "$SCRIPT" --web --github >/dev/null 2>&1
 if git ls-files | grep -qE '\.env|notes\.txt|vieux\.js'; then ko "fichier étranger commité"; else ok "aucun fichier étranger commité"; fi
-check "commit ciblé : 17 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "17"
+check "commit ciblé : 18 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "18"
 
 fresh git-gitignore-pre && printf 'node_modules/\n' > .gitignore
 bash "$SCRIPT" --web --github >/dev/null 2>&1
@@ -785,6 +786,63 @@ if scenario "1.0.0" "v1.0.0" oui; then ok "commit tagué, versions égales : acc
 if scenario "1.0.0" "v1.1.0" oui; then ko "divergence sur commit tagué non détectée"; else ok "commit tagué, divergence : refusée"; fi
 if scenario "1.1.0" "v1.0.0" non; then ok "bump en avance du tag : accepté"; else ko "bump en avance refusé à tort"; fi
 if scenario "1.0.0" "v1.2.0" non; then ko "VERSION en retard non détectée"; else ok "VERSION en retard : refusée"; fi
+
+echo ""
+echo "════════════════════════════════════════════════════════"
+echo " 14. HELPER ADR"
+echo "════════════════════════════════════════════════════════"
+
+# AGENTS.md porte le déclencheur, 0000-template.md le format - entre les deux
+# il y avait cinq gestes manuels, et c'est là que les ADR meurent.
+fresh adr-base && bash "$SCRIPT" --web --github >/dev/null 2>&1
+if [ -f docs/adr/nouvel-adr.sh ]; then ok "nouvel-adr.sh livré dans le projet"; else ko "helper non généré"; fi
+if grep -q 'nouvel-adr.sh' AGENTS.md; then ok "AGENTS.md nomme la commande"; else ko "déclencheur ne mentionne pas le helper"; fi
+
+out=$(bash docs/adr/nouvel-adr.sh "Utiliser Postgres plutôt que Mongo" 2>&1); rc=$?
+check "création : code retour 0" "$rc" "0"
+adr=docs/adr/0002-utiliser-postgres-plutot-que-mongo.md
+if [ -f docs/adr/0002-utiliser-postgres-plutot-que-mongo.md ]; then ok "numéro suivant et slug corrects"; else ko "fichier mal nommé : $(ls docs/adr/)"; fi
+if grep -qx '# 0002 - Utiliser Postgres plutôt que Mongo' "$adr"; then ok "titre substitué, accents conservés"; else ko "titre non substitué"; fi
+if grep -qxF -- "- **Statut** : Proposé" "$adr"; then ok "statut ramené à Proposé"; else ko "statut non fixé"; fi
+if grep -q "^- \*\*Date\*\* : $(date +%Y-%m-%d)$" "$adr"; then ok "date du jour"; else ko "date non substituée"; fi
+if grep -q '^## Alternatives écartées$' "$adr"; then ok "les sections du modèle sont là"; else ko "sections perdues"; fi
+if grep -q '0002-utiliser-postgres-plutot-que-mongo.md' docs/adr/README.md; then ok "ligne ajoutée à l'index"; else ko "index non mis à jour"; fi
+check "index : une seule ligne ajoutée" "$(grep -c '^| \[' docs/adr/README.md)" "2"
+
+# Le helper ne remplit rien : un ADR pré-rempli est exactement ce que
+# l'interdit d'AGENTS.md proscrit - un arbitrage qui n'a pas eu lieu.
+if grep -q 'Quel problème se pose' "$adr"; then ok "contenu laissé au modèle, rien d'inventé"; else ko "le helper a écrit du contenu"; fi
+
+# Les caractères qui cassent un nom de fichier - les mêmes que la suite teste
+# déjà sur les noms de projet.
+bash docs/adr/nouvel-adr.sh "Élève & Cie : l'API REST" >/dev/null 2>&1
+if [ -f docs/adr/0003-eleve-cie-l-api-rest.md ]; then ok "slug : accents, esperluette et apostrophe"; else ko "slug incorrect : $(find docs/adr -name "000*.md" | tail -1)"; fi
+if grep -q "Élève & Cie : l'API REST" docs/adr/README.md; then ok "index : titre gardé tel quel"; else ko "titre abîmé dans l'index"; fi
+
+# Numérotation : le modèle 0000 ne compte pas, et on suit la séquence.
+bash docs/adr/nouvel-adr.sh "Quatrième" >/dev/null 2>&1
+if [ -f docs/adr/0004-quatrieme.md ]; then ok "numérotation séquentielle"; else ko "numéro sauté ou répété"; fi
+
+fresh adr-refus && bash "$SCRIPT" --web --github >/dev/null 2>&1
+out=$(bash docs/adr/nouvel-adr.sh 2>&1); rc=$?
+check "sans titre : refusé" "$rc" "1"
+if echo "$out" | grep -q "nouvel-adr.sh \""; then ok "sans titre : usage affiché"; else ko "usage absent"; fi
+
+out=$(bash docs/adr/nouvel-adr.sh "!!! ???" 2>&1); rc=$?
+check "titre sans lettre : refusé" "$rc" "1"
+check "titre sans lettre : rien créé" "$(find docs/adr -name "[0-9]*.md" | wc -l | tr -d ' ')" "2"
+
+bash docs/adr/nouvel-adr.sh "Un titre" >/dev/null 2>&1
+out=$(bash docs/adr/nouvel-adr.sh "Un titre" 2>&1); rc=$?
+check "doublon : refusé" "$rc" "1"
+check "doublon : aucun second fichier" "$(find docs/adr -name "*un-titre.md" | wc -l | tr -d ' ')" "1"
+
+# Deux écritures, donc un rollback : un ADR absent de l'index ne se voit pas,
+# c'est pire qu'un ADR non créé.
+rm -f docs/adr/README.md
+out=$(bash docs/adr/nouvel-adr.sh "Sans index" 2>&1); rc=$?
+check "index absent : refusé" "$rc" "1"
+if [ -f docs/adr/0004-sans-index.md ]; then ko "ADR créé alors que l'index manquait"; else ok "index absent : aucun ADR orphelin"; fi
 
 echo ""
 echo "════════════════════════════════════════════════════════"
