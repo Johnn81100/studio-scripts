@@ -475,6 +475,12 @@ if grep -q "0001-utiliser-les-adr.md" docs/adr/README.md; then ok "index ADR : l
 # script, qui disparaît au premier scroll.
 if grep -q '`.ci/`' docs/README.md; then ok "docs/README.md explique .ci/"; else ko ".ci/ non documenté dans le projet généré"; fi
 if grep -q 'skip-changelog' docs/README.md; then ok "docs/README.md donne l'échappatoire skip-changelog"; else ko "skip-changelog non documenté"; fi
+# Le fichier de réglages commité arrive vide : sans explication, il passe pour
+# un placeholder. Ce qu'il faut dire, c'est que le fichier .local est ignoré
+# par git et que c'est là qu'atterrit une permission accordée à la volée -
+# donc qu'elle ne profite à personne d'autre tant qu'on ne la recopie pas.
+if grep -q '`.claude/`' docs/README.md; then ok "docs/README.md explique .claude/"; else ko ".claude/ non documenté dans le projet généré"; fi
+if grep -q 'settings.local.json' docs/README.md; then ok "docs/README.md distingue les deux fichiers de réglages"; else ko "le fichier local n'est pas expliqué"; fi
 
 # AGENTS.md fait voyager les règles avec le projet. Sans lui, un dépôt cloné
 # arrive avec des fichiers de suivi vides et aucune indication de quand les

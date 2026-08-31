@@ -105,8 +105,6 @@ bash ~/Studio/studio-scripts/init-project.sh --web --github
 
 Une option inconnue est refusée avec la liste des options valides, sans rien créer.
 
-
-
 ### Écrire un ADR : `nouvel-adr.sh`
 
 ```bash
@@ -162,6 +160,7 @@ c'est un déclencheur écrit en français plutôt qu'un contrôle automatique. I
 appelé par toi, ou par l'agent qui lit le tableau d'`AGENTS.md` — lequel nomme
 désormais la commande. Sans ça l'outil existerait et personne ne le connaîtrait,
 le même piège que l'`AGENTS.md` créé sans son pont dans `CLAUDE.md`.
+
 ### Le refus se souvient à ta place
 
 Sur un projet **neuf**, le refus déroule le catalogue : tu choisis, il faut voir
@@ -645,7 +644,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 257 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 259 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # Sous Git Bash (Windows), forcer les vrais liens symboliques :
