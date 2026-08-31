@@ -15,6 +15,10 @@ set -Eeuo pipefail
 # Types de commit -> rubriques Keep a Changelog. L'ordre ici est l'ordre de
 # sortie. Un type absent de cette table n'apparaît pas : un CHANGELOG
 # exhaustif est un git log déguisé.
+#
+# `release:` est volontairement absent : les commits de bump de VERSION
+# l'utilisent pour porter le tag sans apparaître dans le livrable. Ne pas
+# l'ajouter ici - c'est son absence qui le rend utile.
 RUBRIQUES=(
   "feat|Ajouté"
   "fix|Corrigé"
