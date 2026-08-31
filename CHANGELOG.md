@@ -12,6 +12,11 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 > `git log` - l'y recopier obligerait à régénérer ce fichier à chaque
 > commit, pour une information qui existe déjà.
 
+## [2.2.0] - 2026-08-31
+
+### Ajouté
+- nouvel-adr.sh, un ADR numéroté et indexé en une commande
+
 ## [2.1.0] - 2026-08-31
 
 ### Ajouté
