@@ -1,9 +1,10 @@
-# Architecture - les cinq piliers
+# Architecture - les six piliers
 
 Créé le {{DATE}} · Dernière revue : -
 
 > Une réponse par pilier. « Non applicable » et « à décider » sont des
-> réponses valides - mais elles doivent être écrites.
+> réponses valides - à condition d'être écrites, avec leur motif. Un pilier
+> écarté pour une raison explicite est un pilier traité ; un pilier vide, non.
 
 ---
 
@@ -60,6 +61,19 @@ Qu'est-ce qui casse en premier quand ça monte ?*
 
 *Combien ça coûte par mois ? Qu'est-ce qui fait exploser la facture ?
 Quel est le budget, et qui le valide ?*
+
+- **Exigence** :
+- **Comment on y répond** :
+- **Ce qu'on ne fait pas** :
+
+---
+
+## 6. Sobriété
+
+*Qu'est-ce qui tourne alors que personne ne s'en sert ?
+Quelles données on garde, et pendant combien de temps ?
+Y a-t-il une contrainte d'écoconception - référentiel, marché public,
+engagement RSE - ou bien on écrit qu'il n'y en a pas ?*
 
 - **Exigence** :
 - **Comment on y répond** :
