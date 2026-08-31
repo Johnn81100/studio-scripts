@@ -12,6 +12,11 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 > `git log` - l'y recopier obligerait à régénérer ce fichier à chaque
 > commit, pour une information qui existe déjà.
 
+## [2.2.2] - 2026-08-31
+
+### Corrigé
+- dans un worktree, le nom du projet vient du dépôt, pas de la branche
+
 ## [2.2.1] - 2026-08-31
 
 ### Corrigé
