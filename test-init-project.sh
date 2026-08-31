@@ -133,11 +133,11 @@ echo "════════════════════════�
 echo " 2. OPTIONS"
 echo "════════════════════════════════════════════════════════"
 
-fresh opt-defaut && bash "$SCRIPT" >/dev/null 2>&1
-if [ -f docs/architecture.md ]; then ok "défaut : docs/ créé"; else ko "défaut : docs/ manquant"; fi
-if grep -q "Top 10:2025" docs/security/owasp.md; then ok "défaut : variante web"; else ko "défaut : mauvaise variante"; fi
+fresh opt-defaut && bash "$SCRIPT" --web --github >/dev/null 2>&1
+if [ -f docs/architecture.md ]; then ok "--web --github : docs/ créé"; else ko "--web --github : docs/ manquant"; fi
+if grep -q "Top 10:2025" docs/security/owasp.md; then ok "--web --github : variante web"; else ko "--web --github : mauvaise variante"; fi
 
-fresh opt-mobile && bash "$SCRIPT" --mobile >/dev/null 2>&1
+fresh opt-mobile && bash "$SCRIPT" --mobile --github --github >/dev/null 2>&1
 if grep -q "Mobile Top 10" docs/security/owasp.md; then ok "--mobile : variante mobile"; else ko "--mobile : mauvaise variante"; fi
 
 fresh opt-nodocs && bash "$SCRIPT" --no-docs >/dev/null 2>&1
@@ -146,11 +146,11 @@ if [ -d design/maquettes ]; then ok "--no-docs : design/ créé quand même"; el
 if [ ! -d design/exports ]; then ok "design/exports/ supprimé du script"; else ko "design/exports/ encore créé"; fi
 if [ ! -f CHANGELOG.md ]; then ok "--no-docs : aucun CHANGELOG.md"; else ko "--no-docs : CHANGELOG.md créé quand même"; fi
 
-fresh opt-combo && bash "$SCRIPT" --mobile --no-docs >/dev/null 2>&1
-fresh opt-combo-msg; out=$(bash "$SCRIPT" --mobile --no-docs 2>&1)
-if echo "$out" | grep -q -- "--mobile ignoré"; then ok "--mobile --no-docs : ignoré signalé"; else ko "combinaison sans objet non signalée"; fi
+fresh opt-combo && bash "$SCRIPT" --mobile --github --github --no-docs >/dev/null 2>&1
+fresh opt-combo-msg; out=$(bash "$SCRIPT" --mobile --github --github --no-docs 2>&1)
+if echo "$out" | grep -q -- "--web/--mobile sans effet"; then ok "--mobile --no-docs : ignoré signalé"; else ko "combinaison sans objet non signalée"; fi
 fresh opt-nodocs-msg; out=$(bash "$SCRIPT" --no-docs 2>&1)
-if echo "$out" | grep -q -- "--mobile ignoré"; then ko "avertissement à tort sur --no-docs seul"; else ok "--no-docs seul : aucun avertissement"; fi
+if echo "$out" | grep -q -- "--web/--mobile sans effet"; then ko "avertissement à tort sur --no-docs seul"; else ok "--no-docs seul : aucun avertissement"; fi
 if [ ! -d docs ]; then ok "--mobile --no-docs : combinaison acceptée"; else ko "combinaison refusée"; fi
 
 fresh opt-inverse && bash "$SCRIPT" --no-docs --mobile >/dev/null 2>&1
@@ -162,14 +162,55 @@ check "option inconnue : code retour 1" "$rc" "1"
 if echo "$out" | grep -q "Option inconnue"; then ok "option inconnue : message clair"; else ko "message absent"; fi
 if [ ! -d design ]; then ok "option inconnue : rien créé"; else ko "option inconnue : fichiers créés"; fi
 
+# Aucun défaut : la forge et le référentiel OWASP décident de fichiers
+# commités, et un défaut les choisissait en silence. Le refus est la seule
+# documentation que l'on lise à dix lancements par an - il doit donc nommer
+# les deux manques d'un coup, et ne rien créer.
+fresh opt-nu
+out=$(bash "$SCRIPT" 2>&1); rc=$?
+check "sans flag : code retour 1" "$rc" "1"
+if echo "$out" | grep -q -- "--web"; then ok "sans flag : le message nomme --web"; else ko "message sans --web"; fi
+if echo "$out" | grep -q -- "--gitlab"; then ok "sans flag : le message nomme --gitlab"; else ko "message sans --gitlab"; fi
+if echo "$out" | grep -q -- "--web --github"; then ok "sans flag : un exemple complet est donné"; else ko "aucun exemple dans le message"; fi
+if [ ! -d design ] && [ ! -d docs ]; then ok "sans flag : rien créé"; else ko "sans flag : fichiers créés"; fi
+
+fresh opt-forge-seule
+out=$(bash "$SCRIPT" --github 2>&1); rc=$?
+check "forge seule : refusée" "$rc" "1"
+if echo "$out" | grep -q "Référentiel OWASP"; then ok "forge seule : seul l'OWASP est réclamé"; else ko "OWASP non réclamé"; fi
+if echo "$out" | grep -q "^   Forge"; then ko "forge réclamée alors qu'elle est fournie"; else ok "forge fournie : non réclamée"; fi
+
+fresh opt-owasp-seul
+out=$(bash "$SCRIPT" --web 2>&1); rc=$?
+check "référentiel seul : refusé" "$rc" "1"
+if echo "$out" | grep -q "^   Forge"; then ok "référentiel seul : seule la forge est réclamée"; else ko "forge non réclamée"; fi
+
+# --no-docs se suffit : sans docs/ il n'y a ni checklist ni CHANGELOG, donc
+# aucun des deux choix ne s'applique. L'exiger quand même serait de la
+# cérémonie pure.
+fresh opt-nodocs-nu && bash "$SCRIPT" --no-docs >/dev/null 2>&1
+if [ -d design ]; then ok "--no-docs seul : accepté sans autre flag"; else ko "--no-docs seul refusé"; fi
+
+# Les deux référentiels en un seul lancement : un monorepo a deux surfaces
+# d'attaque, et elles tiennent dans un seul owasp.md.
+fresh opt-web-mobile && bash "$SCRIPT" --web --mobile --github >/dev/null 2>&1
+check "--web --mobile : 10 lignes web" "$(grep -c '^| A[0-9]' docs/security/owasp.md)" "10"
+check "--web --mobile : 10 lignes mobile" "$(grep -c '^| M[0-9]' docs/security/owasp.md)" "10"
+if grep -q '^## Web - ' docs/security/owasp.md && grep -q '^## Mobile - ' docs/security/owasp.md; then ok "--web --mobile : deux sections titrées"; else ko "sections manquantes"; fi
+
+# Les deux forges aussi : un dépôt miroir n'a rien d'absurde, et rien ne
+# justifierait de refuser une combinaison qui marche en deux lancements.
+fresh opt-deux-forges && bash "$SCRIPT" --web --github --gitlab >/dev/null 2>&1
+if [ -f .github/workflows/changelog.yml ] && [ -f .gitlab-ci.yml ]; then ok "--github --gitlab : les deux générées"; else ko "une seule forge générée"; fi
+
 echo ""
 echo "════════════════════════════════════════════════════════"
 echo " 3. GARDE-FOUS"
 echo "════════════════════════════════════════════════════════"
 
-out=$(cd "$HOME" && bash "$SCRIPT" 2>&1); rc=$?
+out=$(cd "$HOME" && bash "$SCRIPT" --web --github 2>&1); rc=$?
 check "refus depuis \$HOME" "$rc" "1"
-out=$(cd / && bash "$SCRIPT" 2>&1); rc=$?
+out=$(cd / && bash "$SCRIPT" --web --github 2>&1); rc=$?
 check "refus depuis /" "$rc" "1"
 
 echo ""
@@ -177,18 +218,18 @@ echo "════════════════════════�
 echo " 4. IDEMPOTENCE"
 echo "════════════════════════════════════════════════════════"
 
-fresh idem && bash "$SCRIPT" >/dev/null 2>&1
+fresh idem && bash "$SCRIPT" --web --github >/dev/null 2>&1
 echo "MODIFIÉ PAR L'UTILISATEUR" >> docs/architecture.md
 echo "note perso" >> design/contexte.md
 echo "## [1.0.0] - $(date +%Y-%m-%d)" >> CHANGELOG.md
-bash "$SCRIPT" >/dev/null 2>&1
+bash "$SCRIPT" --web --github >/dev/null 2>&1
 if grep -q "MODIFIÉ PAR L'UTILISATEUR" docs/architecture.md; then ok "2e run : architecture.md non écrasé"; else ko "architecture.md écrasé"; fi
 if grep -q "note perso" design/contexte.md; then ok "2e run : contexte.md non écrasé"; else ko "contexte.md écrasé"; fi
 if grep -q '\[1.0.0\]' CHANGELOG.md; then ok "2e run : CHANGELOG.md non écrasé"; else ko "CHANGELOG.md écrasé"; fi
 check "2e run : pas de doublon .gitignore" "$(wc -l < .gitignore | tr -d ' ')" "3"
 
-fresh idem-variante && bash "$SCRIPT" >/dev/null 2>&1
-bash "$SCRIPT" --mobile >/dev/null 2>&1
+fresh idem-variante && bash "$SCRIPT" --web --github >/dev/null 2>&1
+bash "$SCRIPT" --mobile --github --github >/dev/null 2>&1
 if grep -q "Top 10:2025" docs/security/owasp.md; then ok "relance --mobile : checklist web conservée"; else ko "owasp.md écrasé par la variante"; fi
 if grep -q "Mobile Top 10" docs/security/owasp.md; then ok "relance --mobile : checklist mobile ajoutée"; else ko "mobile non ajouté sur fichier existant"; fi
 
@@ -198,26 +239,26 @@ echo " 5. CONTEXTE PRÉEXISTANT"
 echo "════════════════════════════════════════════════════════"
 
 fresh pre-design && mkdir -p design && echo "garder" > design/perso.txt
-bash "$SCRIPT" >/dev/null 2>&1
+bash "$SCRIPT" --web --github >/dev/null 2>&1
 if [ -f design/perso.txt ]; then ok "design/ préexistant : contenu préservé"; else ko "contenu de design/ perdu"; fi
 
 fresh pre-docs && mkdir -p docs && echo "garder" > docs/perso.md
-bash "$SCRIPT" >/dev/null 2>&1
+bash "$SCRIPT" --web --github >/dev/null 2>&1
 if [ -f docs/perso.md ]; then ok "docs/ préexistant : contenu préservé"; else ko "contenu de docs/ perdu"; fi
 
 fresh pre-gitignore && printf 'node_modules/\n*.log\n' > .gitignore
-bash "$SCRIPT" >/dev/null 2>&1
+bash "$SCRIPT" --web --github >/dev/null 2>&1
 if grep -qx 'node_modules/' .gitignore; then ok ".gitignore préexistant : lignes conservées"; else ko "lignes perdues"; fi
 check ".gitignore : 3 entrées ajoutées" "$(wc -l < .gitignore | tr -d ' ')" "5"
 
 fresh pre-claude-ignore && printf '.claude/\n' > .gitignore
-bash "$SCRIPT" >/dev/null 2>&1
+bash "$SCRIPT" --web --github >/dev/null 2>&1
 if grep -qx '.claude/settings.local.json' .gitignore; then ok "grep -x : pas de faux positif sur .claude/"; else ko "entrée non ajoutée (bug -x)"; fi
 if [ -d .git ]; then ok ".gitignore couvrant un fichier créé : pas de rollback"; else ko "rollback déclenché (git add sur chemin ignoré)"; fi
 if git ls-files | grep -q '.claude/settings.json'; then ko "fichier ignoré commité de force"; else ok "fichier ignoré écarté du commit"; fi
 
 fresh pre-claude-dir && mkdir -p .claude/skills && echo "skill" > .claude/skills/test.md
-bash "$SCRIPT" >/dev/null 2>&1
+bash "$SCRIPT" --web --github >/dev/null 2>&1
 if [ -f .claude/skills/test.md ]; then ok ".claude/ préexistant : skills préservés"; else ko "skills perdus"; fi
 if git ls-files | grep -q '.claude/skills/test.md'; then ko "skills préexistants commités (add non ciblé)"; else ok "skills préexistants laissés non suivis"; fi
 if git check-ignore -q .claude/skills/test.md; then ko "skills ignorés par git (mauvais)"; else ok "skills non ignorés, prêts à être ajoutés"; fi
@@ -227,7 +268,7 @@ if git check-ignore -q .claude/skills/test.md; then ko "skills ignorés par git 
 # lisant CLAUDE.md et non AGENTS.md. Le script doit le dire sans jamais
 # toucher au fichier du dev : deux lignes vertes seraient le pire cas.
 fresh pre-claude-md && printf '# Mon projet\n\nRègles perso.\n' > CLAUDE.md
-out=$(bash "$SCRIPT" 2>&1)
+out=$(bash "$SCRIPT" --web --github 2>&1)
 if grep -q 'Règles perso' CLAUDE.md; then ok "CLAUDE.md préexistant : contenu préservé"; else ko "CLAUDE.md du dev écrasé"; fi
 if grep -qF '@AGENTS.md' CLAUDE.md; then ko "import ajouté d'office dans le CLAUDE.md du dev"; else ok "CLAUDE.md du dev : aucun import ajouté"; fi
 case "$out" in *"ne contient pas @AGENTS.md"*) ok "pont manquant signalé";; *) ko "pont manquant non signalé";; esac
@@ -235,11 +276,33 @@ case "$out" in *"ne contient pas @AGENTS.md"*) ok "pont manquant signalé";; *) 
 # Le même avec l'import déjà en place : aucun avertissement, sinon on
 # apprend à ignorer la ligne.
 fresh pre-claude-md-pont && printf '@AGENTS.md\n\n# Mon projet\n' > CLAUDE.md
-out=$(bash "$SCRIPT" 2>&1)
+out=$(bash "$SCRIPT" --web --github 2>&1)
 case "$out" in *"ne contient pas @AGENTS.md"*) ko "faux positif : import présent, avertissement affiché";; *) ok "import présent : aucun avertissement";; esac
 
+
+# Le bug qui a motivé la suppression des défauts : un projet GitLab relancé
+# sans flag recevait .github/ par défaut, en silence et en vert. Les options
+# étant désormais obligatoires, la relance dit ce qu'elle veut - et ne peut
+# plus rien décider à la place.
+fresh pre-forge-gitlab && bash "$SCRIPT" --web --gitlab >/dev/null 2>&1
+bash "$SCRIPT" --web --gitlab >/dev/null 2>&1
+if [ ! -d .github ]; then ok "relance --gitlab : aucun .github/ créé"; else ko ".github/ créé dans un projet GitLab"; fi
+
+# L'obligation supprime l'oubli, pas la faute de frappe. Le script fait ce
+# qu'on lui dit et signale la contradiction, sans rien décider.
+fresh pre-forge-contra && bash "$SCRIPT" --web --gitlab >/dev/null 2>&1
+out=$(bash "$SCRIPT" --web --github 2>&1)
+if echo "$out" | grep -q "porte déjà une config GitLab"; then ok "contradiction de forge signalée"; else ko "contradiction non signalée"; fi
+if [ -d .github ]; then ok "contradiction : le flag explicite fait foi"; else ko "le script a désobéi au flag"; fi
+
+# Le repère, ce sont les fichiers générés par ce script, jamais le dossier :
+# un .github/ existe dans quantité de dépôts pour dependabot ou CODEOWNERS.
+fresh pre-forge-faux-positif && mkdir -p .github && echo "* @moi" > .github/CODEOWNERS
+out=$(bash "$SCRIPT" --web --gitlab 2>&1)
+if echo "$out" | grep -q "porte déjà une config GitHub"; then ko "faux positif sur .github/CODEOWNERS"; else ok ".github/ seul : pas pris pour un signal"; fi
+
 fresh pre-git && git init -q . && echo x > fichier.txt && git add . && git commit -qm "existant"
-bash "$SCRIPT" >/dev/null 2>&1
+bash "$SCRIPT" --web --github >/dev/null 2>&1
 check "repo existant : pas de nouveau commit" "$(git rev-list --count HEAD)" "1"
 
 echo ""
@@ -287,19 +350,19 @@ echo "════════════════════════�
 echo " 7. CARACTÈRES SPÉCIAUX DANS LE NOM DU PROJET"
 echo "════════════════════════════════════════════════════════"
 
-fresh "mon projet espace" && bash "$SCRIPT" >/dev/null 2>&1
+fresh "mon projet espace" && bash "$SCRIPT" --web --github >/dev/null 2>&1
 if grep -q "mon projet espace" docs/README.md; then ok "nom avec espaces"; else ko "nom avec espaces cassé"; fi
 
-fresh "projet-accentué-é" && bash "$SCRIPT" >/dev/null 2>&1
+fresh "projet-accentué-é" && bash "$SCRIPT" --web --github >/dev/null 2>&1
 if grep -q "projet-accentué-é" docs/README.md; then ok "nom avec accents"; else ko "nom avec accents cassé"; fi
 
-fresh "projet'apostrophe" && bash "$SCRIPT" >/dev/null 2>&1
+fresh "projet'apostrophe" && bash "$SCRIPT" --web --github >/dev/null 2>&1
 if [ -f docs/README.md ]; then ok "nom avec apostrophe"; else ko "nom avec apostrophe cassé"; fi
 
 # L'esperluette est le cas qui distingue une substitution littérale d'un
 # gsub awk : dans un remplacement, & désigne le motif trouvé. Un rendu
 # naïf produirait « client {{PROJET}} co ».
-fresh "client & co" && bash "$SCRIPT" >/dev/null 2>&1
+fresh "client & co" && bash "$SCRIPT" --web --github >/dev/null 2>&1
 if head -1 design/contexte.md | grep -qxF '# Contexte Design - client & co'; then
   ok "nom avec esperluette : substitution littérale"
 else
@@ -311,7 +374,7 @@ echo "════════════════════════�
 echo " 8. CONTENU GÉNÉRÉ"
 echo "════════════════════════════════════════════════════════"
 
-fresh contenu && bash "$SCRIPT" >/dev/null 2>&1
+fresh contenu && bash "$SCRIPT" --web --github >/dev/null 2>&1
 check "docs/ : 6 fichiers" "$(find docs -type f | wc -l | tr -d ' ')" "6"
 if [ -d brief ]; then ok "brief/ créé"; else ko "brief/ manquant"; fi
 if [ -f brief/README.md ]; then ok "brief/README.md créé"; else ko "brief/README.md manquant"; fi
@@ -356,7 +419,7 @@ echo "════════════════════════�
 echo " 9. GIT"
 echo "════════════════════════════════════════════════════════"
 
-fresh git-commit && bash "$SCRIPT" >/dev/null 2>&1
+fresh git-commit && bash "$SCRIPT" --web --github >/dev/null 2>&1
 check "commit initial : 17 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "17"
 if git ls-files | grep -qx 'design/maquettes/.gitkeep'; then ok "design/maquettes/ commité via .gitkeep"; else ko ".gitkeep absent du commit"; fi
 if git ls-files | grep -q '.claude/settings.json'; then ok "settings.json commité"; else ko "settings.json non commité"; fi
@@ -378,16 +441,16 @@ if [ -f brief/README.md ]; then ok "brief/README.md sur le disque malgré l'igno
 fresh git-etrangers
 echo "CLE=valeur-bidon" > .env; echo "brouillon" > notes.txt
 mkdir -p src && echo "x" > src/vieux.js
-bash "$SCRIPT" >/dev/null 2>&1
+bash "$SCRIPT" --web --github >/dev/null 2>&1
 if git ls-files | grep -qE '\.env|notes\.txt|vieux\.js'; then ko "fichier étranger commité"; else ok "aucun fichier étranger commité"; fi
 check "commit ciblé : 17 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "17"
 
 fresh git-gitignore-pre && printf 'node_modules/\n' > .gitignore
-bash "$SCRIPT" >/dev/null 2>&1
+bash "$SCRIPT" --web --github >/dev/null 2>&1
 if git ls-files | grep -qx '.gitignore'; then ok ".gitignore préexistant modifié : commité"; else ko ".gitignore absent du commit"; fi
 
-fresh git-rien-de-neuf && bash "$SCRIPT" >/dev/null 2>&1 && rm -rf .git
-out=$(bash "$SCRIPT" 2>&1); rc=$?
+fresh git-rien-de-neuf && bash "$SCRIPT" --web --github >/dev/null 2>&1 && rm -rf .git
+out=$(bash "$SCRIPT" --web --github 2>&1); rc=$?
 check "tout préexiste, dépôt absent : pas d'échec" "$rc" "0"
 if echo "$out" | grep -q "rien de neuf"; then ok "message explicite si rien à commiter"; else ko "message manquant"; fi
 
@@ -397,18 +460,18 @@ echo " 10. PROTECTION DU CHANGELOG"
 echo "════════════════════════════════════════════════════════"
 
 # --- GitHub, le défaut -------------------------------------------------------
-fresh chg-github && bash "$SCRIPT" >/dev/null 2>&1
-if [ -f .ci/check-changelog.sh ]; then ok "défaut : .ci/check-changelog.sh créé"; else ko ".ci/check-changelog.sh manquant"; fi
-if [ -f .github/pull_request_template.md ]; then ok "défaut : template PR créé"; else ko "template PR manquant"; fi
-if [ -f .github/workflows/changelog.yml ]; then ok "défaut : workflow créé"; else ko "workflow manquant"; fi
-if [ ! -d .gitlab ]; then ok "défaut : aucun .gitlab/"; else ko "défaut : .gitlab/ créé à tort"; fi
-if [ ! -f .gitlab-ci.yml ]; then ok "défaut : aucun .gitlab-ci.yml"; else ko "défaut : .gitlab-ci.yml créé à tort"; fi
+fresh chg-github && bash "$SCRIPT" --web --github >/dev/null 2>&1
+if [ -f .ci/check-changelog.sh ]; then ok "--web --github : .ci/check-changelog.sh créé"; else ko ".ci/check-changelog.sh manquant"; fi
+if [ -f .github/pull_request_template.md ]; then ok "--web --github : template PR créé"; else ko "template PR manquant"; fi
+if [ -f .github/workflows/changelog.yml ]; then ok "--web --github : workflow créé"; else ko "workflow manquant"; fi
+if [ ! -d .gitlab ]; then ok "--web --github : aucun .gitlab/"; else ko "--web --github : .gitlab/ créé à tort"; fi
+if [ ! -f .gitlab-ci.yml ]; then ok "--web --github : aucun .gitlab-ci.yml"; else ko "--web --github : .gitlab-ci.yml créé à tort"; fi
 if grep -q "fetch-depth: 0" .github/workflows/changelog.yml; then ok "workflow : fetch-depth 0"; else ko "fetch-depth manquant, base de fusion absente du clone"; fi
 if grep -q "skip-changelog" .github/workflows/changelog.yml; then ok "workflow : échappatoire skip-changelog"; else ko "échappatoire absente"; fi
-if grep -qxF 'CHANGELOG.md merge=union' .gitattributes; then ok "défaut : merge=union déclaré"; else ko "merge=union absent"; fi
+if grep -qxF 'CHANGELOG.md merge=union' .gitattributes; then ok "--web --github : merge=union déclaré"; else ko "merge=union absent"; fi
 
 # --- GitLab ------------------------------------------------------------------
-fresh chg-gitlab && bash "$SCRIPT" --gitlab >/dev/null 2>&1
+fresh chg-gitlab && bash "$SCRIPT" --web --gitlab >/dev/null 2>&1
 if [ -f .ci/check-changelog.sh ]; then ok "--gitlab : .ci/check-changelog.sh créé"; else ko ".ci/check-changelog.sh manquant"; fi
 if [ -f .gitlab/merge_request_templates/Default.md ]; then ok "--gitlab : template MR créé"; else ko "template MR manquant"; fi
 if [ -f .gitlab-ci.yml ]; then ok "--gitlab : .gitlab-ci.yml créé"; else ko ".gitlab-ci.yml manquant"; fi
@@ -422,12 +485,12 @@ if [ ! -d .ci ]; then ok "--no-docs : aucun .ci/"; else ko "--no-docs : .ci/ cr�
 if [ ! -d .github ]; then ok "--no-docs : aucun .github/"; else ko "--no-docs : .github/ créé quand même"; fi
 if [ ! -d .gitlab ]; then ok "--no-docs : aucun .gitlab/"; else ko "--no-docs : .gitlab/ créé quand même"; fi
 if grep -qxF 'CHANGELOG.md merge=union' .gitattributes; then ko "--no-docs : merge=union sur un fichier absent"; else ok "--no-docs : aucun merge=union"; fi
-if echo "$out" | grep -q -- "--gitlab ignoré"; then ok "--gitlab sans docs : signalé"; else ko "combinaison ignorée en silence"; fi
+if echo "$out" | grep -q -- "--github/--gitlab sans effet"; then ok "--gitlab sans docs : signalé"; else ko "combinaison ignorée en silence"; fi
 
 # --- check-changelog.sh, en conditions réelles -------------------------------
 # Le script est le seul élément commun aux deux forges : s'il est faux, les
 # deux CI le sont. Testé dans les deux sens plutôt que sur sa seule présence.
-fresh chg-fonctionnel && bash "$SCRIPT" >/dev/null 2>&1
+fresh chg-fonctionnel && bash "$SCRIPT" --web --github >/dev/null 2>&1
 BR=$(git branch --show-current)
 git checkout -q -b feat/test
 echo "x" > app.js && git add app.js && git commit -qm "feat: sans changelog"
@@ -441,7 +504,7 @@ check "check-changelog : passe avec entrée" "$?" "0"
 # --- merge=union, en conditions réelles --------------------------------------
 # Deux branches issues du même point qui écrivent sous [Non publié] : sans le
 # pilote union, git s'arrête sur un conflit qui n'en est pas un.
-fresh chg-union && bash "$SCRIPT" >/dev/null 2>&1
+fresh chg-union && bash "$SCRIPT" --web --github >/dev/null 2>&1
 BR=$(git branch --show-current)
 git checkout -q -b feat/a
 reecrire CHANGELOG.md '/^- Structure initiale/ { print "- Entrée A" } { print }'
@@ -457,7 +520,7 @@ if [ -z "$(git diff --name-only --diff-filter=U)" ]; then ok "merge=union : aucu
 if grep -q "Entrée A" CHANGELOG.md && grep -q "Entrée B" CHANGELOG.md; then ok "merge=union : les deux entrées conservées"; else ko "une entrée perdue à la fusion"; fi
 
 # --- fichiers CI commités ----------------------------------------------------
-fresh chg-commit && bash "$SCRIPT" >/dev/null 2>&1
+fresh chg-commit && bash "$SCRIPT" --web --github >/dev/null 2>&1
 if git ls-files | grep -qx '.ci/check-changelog.sh'; then ok "check-changelog.sh commité"; else ko "check-changelog.sh non commité"; fi
 if git ls-files | grep -qx '.github/workflows/changelog.yml'; then ok "workflow commité"; else ko "workflow non commité"; fi
 if git ls-files | grep -qx '.gitattributes'; then ok ".gitattributes commité"; else ko ".gitattributes non commité"; fi
@@ -471,24 +534,24 @@ owasp_web()    { grep -c '^| A[0-9]' docs/security/owasp.md; }
 owasp_mobile() { grep -c '^| M[0-9]' docs/security/owasp.md; }
 
 # --- accumulation dans les deux sens ----------------------------------------
-fresh ow-accum && bash "$SCRIPT" >/dev/null 2>&1
-check "défaut : 10 lignes web"        "$(owasp_web)"    "10"
-check "défaut : aucune ligne mobile"  "$(owasp_mobile)" "0"
-bash "$SCRIPT" --mobile >/dev/null 2>&1
+fresh ow-accum && bash "$SCRIPT" --web --github >/dev/null 2>&1
+check "--web --github : 10 lignes web"        "$(owasp_web)"    "10"
+check "--web --github : aucune ligne mobile"  "$(owasp_mobile)" "0"
+bash "$SCRIPT" --mobile --github --github >/dev/null 2>&1
 check "+ --mobile : web conservé"     "$(owasp_web)"    "10"
 check "+ --mobile : mobile ajouté"    "$(owasp_mobile)" "10"
 
-fresh ow-inverse && bash "$SCRIPT" --mobile >/dev/null 2>&1
+fresh ow-inverse && bash "$SCRIPT" --mobile --github --github >/dev/null 2>&1
 check "--mobile seul : aucune ligne web" "$(owasp_web)" "0"
-bash "$SCRIPT" >/dev/null 2>&1
+bash "$SCRIPT" --web --github >/dev/null 2>&1
 check "ordre inverse : mobile conservé" "$(owasp_mobile)" "10"
 check "ordre inverse : web ajouté"      "$(owasp_web)"    "10"
 
 # --- aucun doublon, quel que soit le nombre de relances ----------------------
-fresh ow-relances && bash "$SCRIPT" >/dev/null 2>&1
-bash "$SCRIPT" >/dev/null 2>&1
-bash "$SCRIPT" --mobile >/dev/null 2>&1
-bash "$SCRIPT" --mobile >/dev/null 2>&1
+fresh ow-relances && bash "$SCRIPT" --web --github >/dev/null 2>&1
+bash "$SCRIPT" --web --github >/dev/null 2>&1
+bash "$SCRIPT" --mobile --github --github >/dev/null 2>&1
+bash "$SCRIPT" --mobile --github --github >/dev/null 2>&1
 check "4 relances : toujours 10 lignes web"    "$(owasp_web)"    "10"
 check "4 relances : toujours 10 lignes mobile" "$(owasp_mobile)" "10"
 check "4 relances : un seul titre ## Web"      "$(grep -c '^## Web - ' docs/security/owasp.md)"    "1"
@@ -496,7 +559,7 @@ check "4 relances : un seul titre ## Mobile"   "$(grep -c '^## Mobile - ' docs/s
 check "4 relances : un seul bloc ## Notes"     "$(grep -c '^## Notes$' docs/security/owasp.md)"    "1"
 
 # --- structure du fichier ----------------------------------------------------
-fresh ow-structure && bash "$SCRIPT" >/dev/null 2>&1 && bash "$SCRIPT" --mobile >/dev/null 2>&1
+fresh ow-structure && bash "$SCRIPT" --web --github >/dev/null 2>&1 && bash "$SCRIPT" --mobile --github --github >/dev/null 2>&1
 if head -1 docs/security/owasp.md | grep -qx '# Sécurité - OWASP'; then ok "titre principal neutre"; else ko "titre principal encore lié à un référentiel"; fi
 # Les checklists doivent précéder le séparateur, les notes le suivre.
 sep=$(grep -n '^---$' docs/security/owasp.md | head -1 | cut -d: -f1)
@@ -528,7 +591,7 @@ Exception assumée sur A07 : SSO prévu en phase 2.
 OWEOF
 }
 
-fresh ow-migration && ancien_fichier && bash "$SCRIPT" --mobile >/dev/null 2>&1
+fresh ow-migration && ancien_fichier && bash "$SCRIPT" --mobile --github --github >/dev/null 2>&1
 if grep -qF '| A01 | Broken Access Control (inclut SSRF) | fait | apps/backend/src/auth/guard.ts |' docs/security/owasp.md; then
   ok "migration : ligne remplie intacte"
 else
@@ -547,7 +610,7 @@ check "migration : web toujours à 2 lignes" "$(owasp_web)" "2"
 # --- titre retouché par l'utilisateur : jamais réécrit ----------------------
 fresh ow-titre-perso && ancien_fichier
 reecrire docs/security/owasp.md 'NR==1 { print "# Sécurité — OWASP Top 10:2025 (backend uniquement)"; next } { print }'
-bash "$SCRIPT" --mobile >/dev/null 2>&1
+bash "$SCRIPT" --mobile --github --github >/dev/null 2>&1
 if head -1 docs/security/owasp.md | grep -qxF '# Sécurité — OWASP Top 10:2025 (backend uniquement)'; then
   ok "titre retouché : conservé tel quel"
 else
