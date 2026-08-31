@@ -222,6 +222,22 @@ if [ -f .claude/skills/test.md ]; then ok ".claude/ préexistant : skills prése
 if git ls-files | grep -q '.claude/skills/test.md'; then ko "skills préexistants commités (add non ciblé)"; else ok "skills préexistants laissés non suivis"; fi
 if git check-ignore -q .claude/skills/test.md; then ko "skills ignorés par git (mauvais)"; else ok "skills non ignorés, prêts à être ajoutés"; fi
 
+# Le cas le plus fréquent sur un projet existant : un CLAUDE.md déjà écrit.
+# Il est conservé tel quel - mais AGENTS.md est alors orphelin, Claude Code
+# lisant CLAUDE.md et non AGENTS.md. Le script doit le dire sans jamais
+# toucher au fichier du dev : deux lignes vertes seraient le pire cas.
+fresh pre-claude-md && printf '# Mon projet\n\nRègles perso.\n' > CLAUDE.md
+out=$(bash "$SCRIPT" 2>&1)
+if grep -q 'Règles perso' CLAUDE.md; then ok "CLAUDE.md préexistant : contenu préservé"; else ko "CLAUDE.md du dev écrasé"; fi
+if grep -qF '@AGENTS.md' CLAUDE.md; then ko "import ajouté d'office dans le CLAUDE.md du dev"; else ok "CLAUDE.md du dev : aucun import ajouté"; fi
+case "$out" in *"ne contient pas @AGENTS.md"*) ok "pont manquant signalé";; *) ko "pont manquant non signalé";; esac
+
+# Le même avec l'import déjà en place : aucun avertissement, sinon on
+# apprend à ignorer la ligne.
+fresh pre-claude-md-pont && printf '@AGENTS.md\n\n# Mon projet\n' > CLAUDE.md
+out=$(bash "$SCRIPT" 2>&1)
+case "$out" in *"ne contient pas @AGENTS.md"*) ko "faux positif : import présent, avertissement affiché";; *) ok "import présent : aucun avertissement";; esac
+
 fresh pre-git && git init -q . && echo x > fichier.txt && git add . && git commit -qm "existant"
 bash "$SCRIPT" >/dev/null 2>&1
 check "repo existant : pas de nouveau commit" "$(git rev-list --count HEAD)" "1"
@@ -299,8 +315,8 @@ fresh contenu && bash "$SCRIPT" >/dev/null 2>&1
 check "docs/ : 6 fichiers" "$(find docs -type f | wc -l | tr -d ' ')" "6"
 if [ -d brief ]; then ok "brief/ créé"; else ko "brief/ manquant"; fi
 if [ -f brief/README.md ]; then ok "brief/README.md créé"; else ko "brief/README.md manquant"; fi
-if grep -q "^## 1. Fiabilité" docs/architecture.md; then ok "5 piliers : présents"; else ko "piliers manquants"; fi
-check "5 piliers exactement" "$(grep -c '^## [0-9]\.' docs/architecture.md)" "5"
+if grep -q "^## 1. Fiabilité" docs/architecture.md; then ok "6 piliers : présents"; else ko "piliers manquants"; fi
+check "6 piliers exactement" "$(grep -c '^## [0-9]\.' docs/architecture.md)" "6"
 check "OWASP : 10 lignes de tableau" "$(grep -c '^| A[0-9]' docs/security/owasp.md)" "10"
 if grep -q "Keep a Changelog" CHANGELOG.md; then ok "CHANGELOG.md : format Keep a Changelog"; else ko "CHANGELOG.md : format absent"; fi
 if grep -q "\[Non publié\]" CHANGELOG.md; then ok "CHANGELOG.md : section Non publié"; else ko "CHANGELOG.md : section manquante"; fi

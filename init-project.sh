@@ -324,7 +324,7 @@ fi
 # ============================================================================
 # docs/ - les trois outils de cadrage
 #
-#   architecture.md    → les cinq piliers. Se remplit au jour zéro, si possible
+#   architecture.md    → les six piliers. Se remplit au jour zéro, si possible
 #                        avec le client. Se relit en fin de phase.
 #   security/owasp.md  → se remplit feature par feature, jamais au kickoff.
 #   adr/               → un fichier par décision, au moment où on tranche.
@@ -346,7 +346,7 @@ else
 fi
 
 # ----------------------------------------------------------------------------
-# docs/architecture.md - les cinq piliers, posés en questions
+# docs/architecture.md - les six piliers, posés en questions
 #
 # Les titres seuls ne font pas réfléchir : ce sont les questions qui forcent
 # une réponse. « Ce qu'on ne fait pas » est la ligne la plus utile - c'est
@@ -744,6 +744,13 @@ fi
 # Ce ne sont pas des placeholders - raison pour laquelle le CLAUDE.md généré
 # avait été retiré. Ces fichiers ont du contenu utile dès la première seconde.
 # ----------------------------------------------------------------------------
+# Le pont peut manquer : un CLAUDE.md déjà écrit par le dev est conservé tel
+# quel, et AGENTS.md se retrouve orphelin - créé, mais lu par personne, vu
+# que Claude Code lit CLAUDE.md. Signalé en fin de sortie et jamais corrigé
+# d'office : ajouter un import dans le fichier du dev changerait ce que
+# l'agent lit sans qu'il l'ait demandé.
+PONT_ABSENT=false
+
 if [ ! -f ./AGENTS.md ]; then
   rendre "$TEMPLATES/AGENTS.md" ./AGENTS.md
   CREATED_FILES+=("./AGENTS.md")
@@ -758,6 +765,9 @@ if [ ! -f ./CLAUDE.md ]; then
   echo "   ./CLAUDE.md - créé (pont vers AGENTS.md)"
 else
   echo "   ./CLAUDE.md - déjà présent, conservé"
+  # -F et non -x : l'import peut être indenté, ou suivi d'un commentaire
+  # sur la même ligne. Seule sa présence compte, pas sa forme exacte.
+  if ! grep -qF '@AGENTS.md' ./CLAUDE.md; then PONT_ABSENT=true; fi
 fi
 
 # ----------------------------------------------------------------------------
@@ -847,7 +857,7 @@ echo "   ./AGENTS.md          - règles de maintenance pour les agents (commité
 echo "   ./.claude/settings.local.json - perso (ignoré par git)"
 echo "   ./.graft/            - cache d'index Graft (ignoré par git)"
 if [ "$WITH_DOCS" = true ]; then
-  echo "   ./docs/architecture.md   - les cinq piliers, à remplir au démarrage"
+  echo "   ./docs/architecture.md   - les six piliers, à remplir au démarrage"
   echo "   ./docs/security/owasp.md - checklist, à remplir feature par feature"
   echo "   ./docs/adr/              - une décision = un fichier"
   echo "   ./CHANGELOG.md           - une entrée par PR, avant validation"
@@ -919,6 +929,13 @@ fi
 
 echo ""
 echo "✅ Projet prêt."
-echo "💡 AGENTS.md porte les règles de maintenance. Lance /init une fois la"
-echo "   stack en place : les instructions propres au projet se placent sous"
-echo "   l'import, dans CLAUDE.md."
+if [ "$PONT_ABSENT" = true ]; then
+  echo "⚠️  ./CLAUDE.md ne contient pas @AGENTS.md : les règles de maintenance"
+  echo "   d'AGENTS.md ne seront lues par aucun agent. Ajouter l'import en tête"
+  echo "   de ton CLAUDE.md - le script ne modifie pas un fichier que tu as"
+  echo "   écrit, même pour une seule ligne."
+else
+  echo "💡 AGENTS.md porte les règles de maintenance. Lance /init une fois la"
+  echo "   stack en place : les instructions propres au projet se placent sous"
+  echo "   l'import, dans CLAUDE.md."
+fi
