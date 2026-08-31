@@ -202,6 +202,51 @@ if grep -q '^## Web - ' docs/security/owasp.md && grep -q '^## Mobile - ' docs/s
 # justifierait de refuser une combinaison qui marche en deux lancements.
 fresh opt-deux-forges && bash "$SCRIPT" --web --github --gitlab >/dev/null 2>&1
 if [ -f .github/workflows/changelog.yml ] && [ -f .gitlab-ci.yml ]; then ok "--github --gitlab : les deux générées"; else ko "une seule forge générée"; fi
+echo ""
+echo "════════════════════════════════════════════════════════"
+echo " 2bis. SIMULATION"
+echo "════════════════════════════════════════════════════════"
+
+# L'invariant de --simuler, et le seul qui compte : le dossier ne bouge pas.
+# Une lecture du code ne le garantit pas - il y a onze points d'écriture et
+# il suffit d'en oublier un. Ce test les couvre tous d'un coup, y compris
+# ceux qu'une version future ajouterait.
+fresh sim-vide
+out=$(bash "$SCRIPT" --web --github --simuler 2>&1); rc=$?
+check "simulation : code retour 0" "$rc" "0"
+check "simulation sur dossier vide : rien créé" "$(find . -mindepth 1 | wc -l | tr -d ' ')" "0"
+if echo "$out" | grep -q "serait créé"; then ok "simulation : annonce ce qui serait créé"; else ko "aucune annonce"; fi
+if echo "$out" | grep -q "Simulation terminée"; then ok "simulation : bilan final explicite"; else ko "bilan absent"; fi
+if [ ! -d .git ]; then ok "simulation : aucun git init"; else ko "git init exécuté en simulation"; fi
+if echo "$out" | grep -q "No such file"; then ko "simulation : erreurs grep sur fichiers absents"; else ok "simulation : aucune erreur parasite"; fi
+
+# Sur un projet vivant, à moitié construit et retouché à la main : c'est là
+# qu'on lance --simuler pour de vrai, et c'est là qu'une écriture oubliée
+# ferait le plus de dégâts.
+fresh sim-existant && bash "$SCRIPT" --web --gitlab >/dev/null 2>&1
+rm -rf docs/adr AGENTS.md
+echo "mes notes" > docs/architecture.md
+avant=$(find . -path ./.git -prune -o -type f -print | sort | xargs cksum | cksum)
+out=$(bash "$SCRIPT" --web --mobile --gitlab --simuler 2>&1)
+apres=$(find . -path ./.git -prune -o -type f -print | sort | xargs cksum | cksum)
+check "simulation sur projet existant : dossier inchangé" "$apres" "$avant"
+if grep -q "mes notes" docs/architecture.md; then ok "simulation : fichier retouché intact"; else ko "fichier de l'utilisateur modifié"; fi
+if echo "$out" | grep -q "checklist mobile serait ajoutée"; then ok "simulation : section OWASP manquante annoncée"; else ko "ajout OWASP non annoncé"; fi
+if echo "$out" | grep -q "0000-template.md - serait créé"; then ok "simulation : fichier supprimé annoncé comme recréé"; else ko "recréation non annoncée"; fi
+if echo "$out" | grep -q "architecture.md - déjà présent"; then ok "simulation : fichier présent annoncé comme conservé"; else ko "conservation non annoncée"; fi
+
+# La simulation doit décrire le lancement réel, pas un autre : mêmes fichiers,
+# au temps du verbe près.
+fresh sim-fidele-a; bash "$SCRIPT" --mobile --github --simuler 2>&1 | grep -o '^   [^ ]*\.md' | sort > "$BASE/sim.txt"
+fresh sim-fidele-b; bash "$SCRIPT" --mobile --github 2>&1 | grep -o '^   [^ ]*\.md' | sort > "$BASE/reel.txt"
+if diff -q "$BASE/sim.txt" "$BASE/reel.txt" >/dev/null; then ok "simulation : même liste de fichiers que le lancement réel"; else ko "la simulation diverge du réel"; fi
+
+# Le contrat d'options vaut aussi en simulation : elle simule une commande
+# précise, pas une commande à trous.
+fresh sim-sans-flag
+out=$(bash "$SCRIPT" --simuler 2>&1); rc=$?
+check "simulation sans flag : refusée comme le reste" "$rc" "1"
+
 
 echo ""
 echo "════════════════════════════════════════════════════════"
