@@ -12,6 +12,15 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 > `git log` - l'y recopier obligerait à régénérer ce fichier à chaque
 > commit, pour une information qui existe déjà.
 
+## [1.2.0] - 2026-08-31
+
+### Ajouté
+- signaler un CLAUDE.md qui n'importe pas AGENTS.md
+- sixième pilier Sobriété dans architecture.md
+
+### Interne
+- VERSION 1.2.0
+
 ## [1.1.0] - 2026-08-28
 
 ### Ajouté
