@@ -12,6 +12,15 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 > `git log` - l'y recopier obligerait à régénérer ce fichier à chaque
 > commit, pour une information qui existe déjà.
 
+## [2.1.0] - 2026-08-31
+
+### Ajouté
+- le refus suggère les flags lus sur le disque, et .graft/ s'en va
+- --simuler, dit ce qui serait créé sans rien écrire
+
+### Documentation
+- le bump de VERSION prend son propre commit, en release:
+
 ## [2.0.0] - 2026-08-31
 
 ### Ajouté
