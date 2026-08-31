@@ -21,7 +21,7 @@ set -Eeuo pipefail
 # Inscrite dans le message du commit initial des projets créés : aucun fichier
 # en plus, et n'importe quel projet peut dire avec quelle version il est né.
 # ----------------------------------------------------------------------------
-VERSION="2.2.0"
+VERSION="2.2.1"
 
 # ----------------------------------------------------------------------------
 # Où vit le script - et donc où vivent ses modèles
