@@ -23,11 +23,16 @@ SCRIPT="${1:-}"
 SCRIPT=$(cd "$(dirname "$SCRIPT")" && pwd)/$(basename "$SCRIPT")
 
 BASE=$(mktemp -d)
-PASS=0; FAIL=0
+PASS=0; FAIL=0; SKIP=0
 
 ok()   { PASS=$((PASS+1)); echo "  ✓ $1"; }
 ko()   { FAIL=$((FAIL+1)); echo "  ✗ $1"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else ko "$1 (attendu: $3 / obtenu: $2)"; fi; }
+
+# Un cas sauté n'est ni réussi ni échoué, mais il compte : c'est en
+# n'en gardant aucune trace qu'une suite verte sous Git Bash a laissé
+# passer trois commits rouges sur Ubuntu et macOS.
+saute(){ SKIP=$((SKIP+1)); echo "  – $1, test sauté"; }
 
 # reecrire FICHIER PROGRAMME_AWK - remplace le contenu d'un fichier.
 #
@@ -57,7 +62,7 @@ if bash -n "$SCRIPT" 2>/dev/null; then ok "syntaxe bash valide"; else ko "syntax
 if command -v shellcheck >/dev/null 2>&1; then
   if shellcheck "$SCRIPT" >/dev/null 2>&1; then ok "shellcheck sans avertissement"; else ko "shellcheck"; fi
 else
-  echo "  – shellcheck non installé, test sauté"
+  saute "shellcheck non installé"
 fi
 if grep -q 'set -Eeuo pipefail' "$SCRIPT"; then ok "set -Eeuo pipefail présent"; else ko "flags set manquants"; fi
 # La portabilité annoncée repose sur l'absence de sed : son option -i n'a pas
@@ -125,7 +130,7 @@ if ln -s "$SCRIPT_ABS" bin/lien 2>/dev/null && [ -L bin/lien ]; then
   bash bin/lien --web --github >/dev/null 2>&1
   if [ -f design/contexte.md ]; then ok "appel par symlink : modèles résolus"; else ko "symlink : modèles introuvables"; fi
 else
-  echo "  – liens symboliques indisponibles, test sauté"
+  saute "liens symboliques indisponibles"
 fi
 
 echo ""
@@ -536,6 +541,7 @@ out=$(bash "$SCRIPT" --web --github 2>&1); rc=$?
 check "tout préexiste, dépôt absent : pas d'échec" "$rc" "0"
 if echo "$out" | grep -q "rien de neuf"; then ok "message explicite si rien à commiter"; else ko "message manquant"; fi
 
+
 echo ""
 echo "════════════════════════════════════════════════════════"
 echo " 10. PROTECTION DU CHANGELOG"
@@ -844,9 +850,34 @@ out=$(bash docs/adr/nouvel-adr.sh "Sans index" 2>&1); rc=$?
 check "index absent : refusé" "$rc" "1"
 if [ -f docs/adr/0004-sans-index.md ]; then ko "ADR créé alors que l'index manquait"; else ok "index absent : aucun ADR orphelin"; fi
 
+# ----------------------------------------------------------------------------
+# Le README annonce un nombre de cas. C'était le seul chiffre du dépôt sans
+# gardien, dans le seul artefact majeur sans test - et il a déjà été faux.
+#
+# La comparaison porte sur réussis + échoués + SAUTÉS : sans les sautés, le
+# total varierait selon la machine (shellcheck absent, liens symboliques
+# indisponibles) et le contrôle serait rouge une fois sur deux, donc désactivé
+# dans la semaine.
+# ----------------------------------------------------------------------------
+# +1 : l'assertion ci-dessous n'est pas encore comptée, et le README doit
+# annoncer le total final, celui que la ligne RÉSULTAT affichera.
+TOTAL=$((PASS + FAIL + SKIP + 1))
+README="$(dirname "$SCRIPT")/README.md"
+if [ -f "$README" ]; then
+  annonce=$(awk '/^# 3\. Suite de tests - [0-9]+ cas/ { print $7; exit }' "$README")
+  if [ -z "$annonce" ]; then
+    ko "README : la ligne « Suite de tests - N cas » est introuvable"
+  elif [ "$annonce" = "$TOTAL" ]; then
+    ok "README : annonce bien $TOTAL cas"
+  else
+    ko "README : annonce $annonce cas, la suite en exécute $TOTAL"
+  fi
+fi
+TOTAL=$((PASS + FAIL + SKIP))
+
 echo ""
 echo "════════════════════════════════════════════════════════"
-printf " RÉSULTAT : %d réussis, %d échoués\n" "$PASS" "$FAIL"
+printf " RÉSULTAT : %d réussis, %d échoués, %d sautés (%d cas)\n" "$PASS" "$FAIL" "$SKIP" "$TOTAL"
 echo "════════════════════════════════════════════════════════"
 cd /; rm -rf "$BASE"
 [ "$FAIL" -eq 0 ]
