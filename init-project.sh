@@ -55,6 +55,10 @@ TEMPLATES="$SCRIPT_DIR/templates"
 # GitHub n'est pas touché : seuls {{PROJET}} et {{DATE}} sont reconnus.
 # ----------------------------------------------------------------------------
 rendre() {
+  # En simulation, rendre() ne rend rien : c'est le point de passage unique
+  # des seize fichiers issus d'un modèle. Le message du site appelant est
+  # imprimé quand même - il dit ce qui serait écrit.
+  if [ "$SIMULER" = true ]; then return 0; fi
   awk -v projet="$PROJECT_NAME" -v jour="$TODAY" '
     function remplacer(l, cible, valeur,   i, o) {
       o = ""
@@ -211,6 +215,7 @@ trap 'rollback $LINENO "$BASH_COMMAND"' ERR
 # options futures - obligatoire quand les branches sont équivalentes, défaut
 # quand l'une est la raison d'être de l'outil.
 # ----------------------------------------------------------------------------
+SIMULER=false
 WEB=false
 MOBILE=false
 WITH_DOCS=true
@@ -224,13 +229,21 @@ for arg in "$@"; do
     --no-docs) WITH_DOCS=false ;;
     --github)  GITHUB=true ;;
     --gitlab)  GITLAB=true ;;
+    --simuler) SIMULER=true ;;
     *)
       echo "⚠️  Option inconnue : $arg"
-      echo "    Options valides : --web, --mobile, --github, --gitlab, --no-docs"
+      echo "    Options valides : --web, --mobile, --github, --gitlab, --no-docs, --simuler"
       exit 1
       ;;
   esac
 done
+
+# Les verbes de la sortie. Une simulation qui annonce « créé » ment sur ce
+# qu elle vient de faire : les messages sont les mêmes, le temps change.
+CREE="créé"; AJOUTE="ajouté"; AJOUTEE="ajoutée"
+if [ "$SIMULER" = true ]; then
+  CREE="serait créé"; AJOUTE="serait ajouté"; AJOUTEE="serait ajoutée"
+fi
 
 
 # ----------------------------------------------------------------------------
@@ -338,7 +351,11 @@ fi
 PROJECT_NAME=$(basename "$PWD")
 TODAY=$(date +%Y-%m-%d)
 
-echo "🚀 Init - $PROJECT_NAME..."
+if [ "$SIMULER" = true ]; then
+  echo "🔍 Simulation - $PROJECT_NAME : rien ne sera écrit."
+else
+  echo "🚀 Init - $PROJECT_NAME..."
+fi
 
 # ----------------------------------------------------------------------------
 # Dossiers
@@ -354,7 +371,7 @@ fi
 
 for dir in "./design/maquettes" "./.claude" "./brief"; do
   if [ ! -d "$dir" ]; then
-    mkdir -p "$dir"
+    if [ "$SIMULER" = false ]; then mkdir -p "$dir"; fi
     CREATED_DIRS+=("$dir")
   fi
 done
@@ -373,7 +390,7 @@ if [ "$WITH_DOCS" = true ]; then
 
   for dir in "./docs/security" "./docs/adr"; do
     if [ ! -d "$dir" ]; then
-      mkdir -p "$dir"
+      if [ "$SIMULER" = false ]; then mkdir -p "$dir"; fi
       CREATED_DIRS+=("$dir")
     fi
   done
@@ -392,7 +409,7 @@ fi
 if [ ! -f ./design/contexte.md ]; then
   rendre "$TEMPLATES/design/contexte.md" ./design/contexte.md
   CREATED_FILES+=("./design/contexte.md")
-  echo "   ./design/contexte.md - créé"
+  echo "   ./design/contexte.md - $CREE"
 else
   echo "   ./design/contexte.md - déjà présent, conservé"
 fi
@@ -404,9 +421,9 @@ fi
 # message de fin annonce un dossier commité.
 # ----------------------------------------------------------------------------
 if [ ! -f ./design/maquettes/.gitkeep ]; then
-  : > ./design/maquettes/.gitkeep
+  if [ "$SIMULER" = false ]; then : > ./design/maquettes/.gitkeep; fi
   CREATED_FILES+=("./design/maquettes/.gitkeep")
-  echo "   ./design/maquettes/.gitkeep - créé"
+  echo "   ./design/maquettes/.gitkeep - $CREE"
 fi
 
 # ============================================================================
@@ -428,7 +445,7 @@ if [ "$WITH_DOCS" = true ]; then
 if [ ! -f ./docs/README.md ]; then
   rendre "$TEMPLATES/docs/README.md" ./docs/README.md
   CREATED_FILES+=("./docs/README.md")
-  echo "   ./docs/README.md - créé"
+  echo "   ./docs/README.md - $CREE"
 else
   echo "   ./docs/README.md - déjà présent, conservé"
 fi
@@ -444,7 +461,7 @@ fi
 if [ ! -f ./docs/architecture.md ]; then
   rendre "$TEMPLATES/docs/architecture.md" ./docs/architecture.md
   CREATED_FILES+=("./docs/architecture.md")
-  echo "   ./docs/architecture.md - créé"
+  echo "   ./docs/architecture.md - $CREE"
 else
   echo "   ./docs/architecture.md - déjà présent, conservé"
 fi
@@ -598,8 +615,22 @@ for OWASP_NOM in $OWASP_DEMANDES; do
     OWASP_MARQ='^| M1 '
   fi
 
-  if grep -q "$OWASP_MARQ" "$OWASP"; then
+  # En simulation le fichier peut ne pas exister : grep échouerait et le trap
+  # ERR déclencherait un rollback pour une lecture. On teste sa présence.
+  if [ -f "$OWASP" ] && grep -q "$OWASP_MARQ" "$OWASP"; then
     echo "   $OWASP - checklist $OWASP_NOM déjà présente, conservée"
+    continue
+  fi
+
+  # La machinerie d'insertion réécrit le fichier : en simulation on s'arrête
+  # au constat, la section manque et serait ajoutée.
+  if [ "$SIMULER" = true ]; then
+    if [ "$OWASP_NEUF" = true ] && [ "$OWASP_PREMIERE" != posee ]; then
+      echo "   $OWASP - $CREE (checklist $OWASP_NOM)"
+      OWASP_PREMIERE=posee
+    else
+      echo "   $OWASP - checklist $OWASP_NOM $AJOUTEE"
+    fi
     continue
   fi
 
@@ -617,10 +648,10 @@ for OWASP_NOM in $OWASP_DEMANDES; do
   rm -f "$OWASP_TMP"
 
   if [ "$OWASP_NEUF" = true ] && [ "$OWASP_PREMIERE" != posee ]; then
-    echo "   $OWASP - créé (checklist $OWASP_NOM)"
+    echo "   $OWASP - $CREE (checklist $OWASP_NOM)"
     OWASP_PREMIERE=posee
   else
-    echo "   $OWASP - checklist $OWASP_NOM ajoutée"
+    echo "   $OWASP - checklist $OWASP_NOM $AJOUTEE"
   fi
 done
 
@@ -631,7 +662,7 @@ done
 if [ ! -f ./docs/adr/0000-template.md ]; then
   rendre "$TEMPLATES/docs/adr/0000-template.md" ./docs/adr/0000-template.md
   CREATED_FILES+=("./docs/adr/0000-template.md")
-  echo "   ./docs/adr/0000-template.md - créé"
+  echo "   ./docs/adr/0000-template.md - $CREE"
 else
   echo "   ./docs/adr/0000-template.md - déjà présent, conservé"
 fi
@@ -642,7 +673,7 @@ fi
 if [ ! -f ./docs/adr/0001-utiliser-les-adr.md ]; then
   rendre "$TEMPLATES/docs/adr/0001-utiliser-les-adr.md" ./docs/adr/0001-utiliser-les-adr.md
   CREATED_FILES+=("./docs/adr/0001-utiliser-les-adr.md")
-  echo "   ./docs/adr/0001-utiliser-les-adr.md - créé"
+  echo "   ./docs/adr/0001-utiliser-les-adr.md - $CREE"
 else
   echo "   ./docs/adr/0001-utiliser-les-adr.md - déjà présent, conservé"
 fi
@@ -655,7 +686,7 @@ fi
 if [ ! -f ./docs/adr/README.md ]; then
   rendre "$TEMPLATES/docs/adr/README.md" ./docs/adr/README.md
   CREATED_FILES+=("./docs/adr/README.md")
-  echo "   ./docs/adr/README.md - créé"
+  echo "   ./docs/adr/README.md - $CREE"
 else
   echo "   ./docs/adr/README.md - déjà présent, conservé"
 fi
@@ -672,7 +703,7 @@ fi
 if [ ! -f ./CHANGELOG.md ]; then
   rendre "$TEMPLATES/CHANGELOG.md" ./CHANGELOG.md
   CREATED_FILES+=("./CHANGELOG.md")
-  echo "   ./CHANGELOG.md - créé"
+  echo "   ./CHANGELOG.md - $CREE"
 else
   echo "   ./CHANGELOG.md - déjà présent, conservé"
 fi
@@ -700,7 +731,7 @@ fi  # fin WITH_DOCS
 if [ "$WITH_DOCS" = true ]; then
 
 if [ ! -d "./.ci" ]; then
-  mkdir -p "./.ci"
+  if [ "$SIMULER" = false ]; then mkdir -p "./.ci"; fi
   CREATED_DIRS+=("./.ci")
 fi
 
@@ -719,7 +750,7 @@ fi
 if [ ! -f ./.ci/check-changelog.sh ]; then
   rendre "$TEMPLATES/.ci/check-changelog.sh" ./.ci/check-changelog.sh
   CREATED_FILES+=("./.ci/check-changelog.sh")
-  echo "   ./.ci/check-changelog.sh - créé"
+  echo "   ./.ci/check-changelog.sh - $CREE"
 else
   echo "   ./.ci/check-changelog.sh - déjà présent, conservé"
 fi
@@ -737,7 +768,7 @@ if [ ! -d "./.gitlab" ]; then
   GITLAB_DIR_CREATED=true
 fi
 if [ ! -d "./.gitlab/merge_request_templates" ]; then
-  mkdir -p "./.gitlab/merge_request_templates"
+  if [ "$SIMULER" = false ]; then mkdir -p "./.gitlab/merge_request_templates"; fi
   CREATED_DIRS+=("./.gitlab/merge_request_templates")
 fi
 if [ "$GITLAB_DIR_CREATED" = true ]; then
@@ -747,7 +778,7 @@ fi
 if [ ! -f ./.gitlab/merge_request_templates/Default.md ]; then
   rendre "$TEMPLATES/.gitlab/merge_request_templates/Default.md" ./.gitlab/merge_request_templates/Default.md
   CREATED_FILES+=("./.gitlab/merge_request_templates/Default.md")
-  echo "   ./.gitlab/merge_request_templates/Default.md - créé"
+  echo "   ./.gitlab/merge_request_templates/Default.md - $CREE"
 else
   echo "   ./.gitlab/merge_request_templates/Default.md - déjà présent, conservé"
 fi
@@ -766,7 +797,7 @@ fi
 if [ ! -f ./.gitlab-ci.yml ]; then
   rendre "$TEMPLATES/.gitlab-ci.yml" ./.gitlab-ci.yml
   CREATED_FILES+=("./.gitlab-ci.yml")
-  echo "   ./.gitlab-ci.yml - créé"
+  echo "   ./.gitlab-ci.yml - $CREE"
 else
   echo "   ./.gitlab-ci.yml - déjà présent, conservé"
 fi
@@ -783,7 +814,7 @@ if [ ! -d "./.github" ]; then
   GITHUB_DIR_CREATED=true
 fi
 if [ ! -d "./.github/workflows" ]; then
-  mkdir -p "./.github/workflows"
+  if [ "$SIMULER" = false ]; then mkdir -p "./.github/workflows"; fi
   CREATED_DIRS+=("./.github/workflows")
 fi
 if [ "$GITHUB_DIR_CREATED" = true ]; then
@@ -793,7 +824,7 @@ fi
 if [ ! -f ./.github/pull_request_template.md ]; then
   rendre "$TEMPLATES/.github/pull_request_template.md" ./.github/pull_request_template.md
   CREATED_FILES+=("./.github/pull_request_template.md")
-  echo "   ./.github/pull_request_template.md - créé"
+  echo "   ./.github/pull_request_template.md - $CREE"
 else
   echo "   ./.github/pull_request_template.md - déjà présent, conservé"
 fi
@@ -808,7 +839,7 @@ fi
 if [ ! -f ./.github/workflows/changelog.yml ]; then
   rendre "$TEMPLATES/.github/workflows/changelog.yml" ./.github/workflows/changelog.yml
   CREATED_FILES+=("./.github/workflows/changelog.yml")
-  echo "   ./.github/workflows/changelog.yml - créé"
+  echo "   ./.github/workflows/changelog.yml - $CREE"
 else
   echo "   ./.github/workflows/changelog.yml - déjà présent, conservé"
 fi
@@ -830,7 +861,7 @@ fi  # fin protection CHANGELOG
 if [ ! -f ./brief/README.md ]; then
   rendre "$TEMPLATES/brief/README.md" ./brief/README.md
   CREATED_FILES+=("./brief/README.md")
-  echo "   ./brief/README.md - créé"
+  echo "   ./brief/README.md - $CREE"
 else
   echo "   ./brief/README.md - déjà présent, conservé"
 fi
@@ -860,7 +891,7 @@ PONT_ABSENT=false
 if [ ! -f ./AGENTS.md ]; then
   rendre "$TEMPLATES/AGENTS.md" ./AGENTS.md
   CREATED_FILES+=("./AGENTS.md")
-  echo "   ./AGENTS.md - créé"
+  echo "   ./AGENTS.md - $CREE"
 else
   echo "   ./AGENTS.md - déjà présent, conservé"
 fi
@@ -868,7 +899,7 @@ fi
 if [ ! -f ./CLAUDE.md ]; then
   rendre "$TEMPLATES/CLAUDE.md" ./CLAUDE.md
   CREATED_FILES+=("./CLAUDE.md")
-  echo "   ./CLAUDE.md - créé (pont vers AGENTS.md)"
+  echo "   ./CLAUDE.md - $CREE (pont vers AGENTS.md)"
 else
   echo "   ./CLAUDE.md - déjà présent, conservé"
   # -F et non -x : l'import peut être indenté, ou suivi d'un commentaire
@@ -881,9 +912,9 @@ fi
 # Évite les diffs entiers en CRLF/LF entre Windows et les runners CI.
 # ----------------------------------------------------------------------------
 if [ ! -f ./.gitattributes ]; then
-  echo '* text=auto eol=lf' > ./.gitattributes
+  if [ "$SIMULER" = false ]; then echo '* text=auto eol=lf' > ./.gitattributes; fi
   CREATED_FILES+=("./.gitattributes")
-  echo "   .gitattributes - créé (eol=lf)"
+  echo "   .gitattributes - $CREE (eol=lf)"
 fi
 
 # ----------------------------------------------------------------------------
@@ -905,10 +936,10 @@ fi
 # sans configuration locale, contrairement à un pilote de fusion maison.
 # ----------------------------------------------------------------------------
 if [ "$WITH_DOCS" = true ]; then
-  if ! grep -qxF 'CHANGELOG.md merge=union' ./.gitattributes; then
-    echo 'CHANGELOG.md merge=union' >> ./.gitattributes
+  if [ ! -f ./.gitattributes ] || ! grep -qxF 'CHANGELOG.md merge=union' ./.gitattributes; then
+    if [ "$SIMULER" = false ]; then echo 'CHANGELOG.md merge=union' >> ./.gitattributes; fi
     ADDED_GITATTRIBUTES_ENTRIES+=("CHANGELOG.md merge=union")
-    echo "   .gitattributes - CHANGELOG.md merge=union ajouté"
+    echo "   .gitattributes - CHANGELOG.md merge=union $AJOUTE"
   fi
 fi
 
@@ -930,15 +961,15 @@ fi
 # ligne ".claude/" existe.
 # ----------------------------------------------------------------------------
 if [ ! -f ./.gitignore ]; then
-  touch ./.gitignore
+  if [ "$SIMULER" = false ]; then touch ./.gitignore; fi
   CREATED_FILES+=("./.gitignore")
 fi
 
 for entry in "brief/" ".claude/settings.local.json" ".graft/"; do
-  if ! grep -qxF "$entry" ./.gitignore; then
-    echo "$entry" >> ./.gitignore
+  if [ ! -f ./.gitignore ] || ! grep -qxF "$entry" ./.gitignore; then
+    if [ "$SIMULER" = false ]; then echo "$entry" >> ./.gitignore; fi
     ADDED_GITIGNORE_ENTRIES+=("$entry")
-    echo "   .gitignore - $entry ajouté"
+    echo "   .gitignore - $entry $AJOUTE"
   fi
 done
 
@@ -948,7 +979,7 @@ done
 # et les serveurs MCP vont dans .mcp.json à la racine.
 # ----------------------------------------------------------------------------
 if [ ! -f ./.claude/settings.json ]; then
-  echo '{}' > ./.claude/settings.json
+  if [ "$SIMULER" = false ]; then echo '{}' > ./.claude/settings.json; fi
   CREATED_FILES+=("./.claude/settings.json")
 fi
 
@@ -983,7 +1014,15 @@ echo ""
 # Le commit initial n'a lieu que si le dépôt vient d'être créé par ce script.
 # Sur un dépôt existant, on ne touche à rien : l'historique appartient au projet.
 # ----------------------------------------------------------------------------
-if ! command -v git &> /dev/null; then
+# En simulation, aucun git init, aucun add, aucun commit : ce sont les seules
+# écritures qui sortent du dossier de travail pour toucher un historique.
+if [ "$SIMULER" = true ]; then
+  if [ -d ./.git ]; then
+    echo "   git - repo déjà existant, rien à faire"
+  else
+    echo "   git - le repo serait initialisé, avec un commit initial ciblé"
+  fi
+elif ! command -v git &> /dev/null; then
   echo "⚠️  git non trouvé - init ignoré"
 else
   if [ ! -d ./.git ]; then
@@ -1035,6 +1074,11 @@ else
 fi
 
 echo ""
+if [ "$SIMULER" = true ]; then
+  echo "🔍 Simulation terminée - aucun fichier écrit, aucun dossier créé."
+  echo "   Relance sans --simuler pour appliquer."
+  exit 0
+fi
 echo "✅ Projet prêt."
 if [ "$PONT_ABSENT" = true ]; then
   echo "⚠️  ./CLAUDE.md ne contient pas @AGENTS.md : les règles de maintenance"

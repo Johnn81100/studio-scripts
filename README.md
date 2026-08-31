@@ -64,6 +64,7 @@ init-project --web --github             # le cas courant
 init-project --mobile --gitlab          # appli mobile sur GitLab
 init-project --web --mobile --github    # monorepo : les deux surfaces d'attaque
 init-project --no-docs                  # design pur, POC jetable : aucun des deux
+init-project --web --github --simuler   # dit ce qu'il ferait, n'écrit rien
 ```
 
 Aucune option n'a de valeur par défaut, et c'est délibéré. Un défaut décidait à ta
@@ -103,6 +104,41 @@ bash ~/Studio/studio-scripts/init-project.sh --web --github
 ```
 
 Une option inconnue est refusée avec la liste des options valides, sans rien créer.
+
+### `--simuler` — voir avant d'écrire
+
+```bash
+init-project --web --mobile --gitlab --simuler
+```
+
+```
+🔍 Simulation - Capstone : rien ne sera écrit.
+   ./design/contexte.md - déjà présent, conservé
+   ./docs/security/owasp.md - checklist web déjà présente, conservée
+   ./docs/security/owasp.md - checklist mobile serait ajoutée
+   ./docs/adr/0000-template.md - serait créé
+   …
+🔍 Simulation terminée - aucun fichier écrit, aucun dossier créé.
+   Relance sans --simuler pour appliquer.
+```
+
+Le script est additif : relancé dans un projet vivant, il crée ce qui manque et
+ne touche à rien d'autre. `--simuler` est ce qui permet de le vérifier **avant**,
+sur ce projet-là, plutôt que de faire confiance à cette phrase.
+
+Les messages sont ceux du lancement réel, au temps du verbe près — « serait créé »
+au lieu de « créé ». Un test compare les deux listes pour qu'elles ne puissent pas
+diverger : une simulation qui décrit un autre lancement que celui qu'on va faire
+ne servirait à rien.
+
+Le contrat d'options vaut aussi ici : `--simuler` simule une commande précise,
+donc `--web`/`--mobile` et `--github`/`--gitlab` restent obligatoires.
+
+> **Ce qui garantit qu'elle n'écrit pas.** Le script a onze points d'écriture, et
+> lire le code ne prouve rien — il suffit d'en oublier un, aujourd'hui ou dans une
+> version future. La garantie est un test : il prend l'empreinte d'un projet à
+> moitié construit, lance la simulation, et compare. Un octet de différence et la
+> suite échoue.
 
 ## Ce que ça fait
 
@@ -460,7 +496,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 194 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 207 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert
