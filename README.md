@@ -57,24 +57,49 @@ Le script suit les liens jusqu'à sa vraie position avant de chercher ses modèl
 
 ## Usage
 
-Dans un nouveau projet :
+Dans un nouveau projet — **le référentiel OWASP et la forge sont obligatoires** :
 
 ```bash
-init-project                    # projet web (défaut), forge GitHub
-init-project --mobile           # checklist OWASP Mobile Top 10
-init-project --gitlab           # config CI GitLab au lieu de GitHub
-init-project --no-docs          # sans docs/ ni CHANGELOG.md (design pur, POC jetable)
+init-project --web --github             # le cas courant
+init-project --mobile --gitlab          # appli mobile sur GitLab
+init-project --web --mobile --github    # monorepo : les deux surfaces d'attaque
+init-project --no-docs                  # design pur, POC jetable : aucun des deux
 ```
 
-Les checklists OWASP **s'accumulent** : `init-project` puis `init-project --mobile`
-donne les deux référentiels dans un seul `docs/security/owasp.md`, dans n'importe
-quel ordre et sans doublon. C'est le cas d'un monorepo qui embarque du web et du
-mobile. Voir [OWASP : une section par référentiel](#owasp--une-section-par-référentiel).
+Aucune option n'a de valeur par défaut, et c'est délibéré. Un défaut décidait à ta
+place d'un choix qui laisse des fichiers commités dans le projet : `init-project`
+lancé dans un dépôt GitLab y créait un `.github/`, en silence et en vert. La
+commande voulait dire deux choses selon le dossier où on la tapait.
+
+Ce script se lance une dizaine de fois par an. À cette fréquence on ne se souvient
+plus des options — le refus les liste, et il est la seule documentation qu'on lise
+au bon moment :
+
+```
+⚠️  Il manque un choix, et le script ne le fait pas à ta place.
+
+   Référentiel OWASP   --web      le Top 10 web
+                       --mobile   le Mobile Top 10
+                       les deux   un monorepo qui porte les deux surfaces
+
+   Forge               --github   template de PR + job Actions
+                       --gitlab   template de MR + job GitLab CI
+```
+
+`--no-docs` échappe à la règle : sans `docs/` il n'y a ni checklist ni CHANGELOG,
+donc aucun des deux choix ne s'applique. La règle générale, valable pour les
+options futures — **obligatoire quand les branches sont équivalentes, défaut quand
+l'une est la raison d'être de l'outil.**
+
+Les référentiels **s'accumulent**, en un lancement ou en deux : `--web` puis
+`--mobile` donne les deux dans un seul `docs/security/owasp.md`, dans n'importe
+quel ordre et sans doublon. Les forges aussi. Voir
+[OWASP : une section par référentiel](#owasp--une-section-par-référentiel).
 
 Sans installation :
 
 ```bash
-bash ~/Studio/studio-scripts/init-project.sh
+bash ~/Studio/studio-scripts/init-project.sh --web --github
 ```
 
 Une option inconnue est refusée avec la liste des options valides, sans rien créer.
@@ -97,7 +122,7 @@ docs/
     └── 0001-utiliser-les-adr.md
 .ci/
 └── check-changelog.sh  - vérifie qu'une entrée CHANGELOG accompagne la PR/MR
-.github/                - avec --gitlab : .gitlab/ + .gitlab-ci.yml à la racine
+.github/                - avec --github ; --gitlab donne .gitlab/ + .gitlab-ci.yml
 ├── pull_request_template.md
 └── workflows/changelog.yml
 .claude/                - config, skills et agents Claude Code
@@ -186,9 +211,9 @@ Le CHANGELOG est écrit à la main : c'est un livrable relu par un humain - jury
 | Template de PR / MR | Rappelle la checklist au moment où la demande est ouverte |
 | Job CI | Fait échouer la vérification si aucune entrée n'accompagne le diff |
 
-Seul le job CI dépend de la forge - GitHub et GitLab ne lisent pas le même fichier et n'exposent pas les mêmes variables. D'où `--gitlab`.
+Seul le job CI dépend de la forge - GitHub et GitLab ne lisent pas le même fichier et n'exposent pas les mêmes variables. D’où `--github` et `--gitlab`, cumulables : un dépôt miroir sur les deux forges n’a rien d’absurde, et refuser une combinaison qui marche en deux lancements serait arbitraire.
 
-| | GitHub (défaut) | GitLab (`--gitlab`) |
+| | GitHub (`--github`) | GitLab (`--gitlab`) |
 |---|---|---|
 | Template | `.github/pull_request_template.md` | `.gitlab/merge_request_templates/Default.md` |
 | Job CI | `.github/workflows/changelog.yml` | `.gitlab-ci.yml` |
@@ -211,9 +236,10 @@ D'où une idempotence au niveau de la **section**, et non du fichier :
 
 | Commande | Contexte | Résultat |
 |---|---|---|
-| `init-project` | projet neuf | section Web |
-| `init-project --mobile` | projet neuf | section Mobile seule |
-| `init-project --mobile` | fichier ayant déjà le Web | **ajoute** Mobile, conserve Web |
+| `init-project --web --github` | projet neuf | section Web |
+| `init-project --mobile --github` | projet neuf | section Mobile seule |
+| `init-project --mobile --github` | fichier ayant déjà le Web | **ajoute** Mobile, conserve Web |
+| `init-project --web --mobile --github` | projet neuf | les deux sections, un seul lancement |
 | la même, relancée | — | rien |
 
 Le repère est la première colonne du tableau (`| A01 `, `| M1 `) : la seule chose qui ne bouge jamais. Les colonnes « État » et « Où c'est traité » sont celles que tu remplis, et le script ne les lit même pas.
@@ -268,6 +294,15 @@ Une seule exception, assumée : `docs/security/owasp.md` **s'enrichit** au lieu 
 - **Aucune instruction propre au projet.** `AGENTS.md` porte les règles de maintenance, pas la description de ta stack. Lancer `/init` une fois celle-ci en place — voir [AGENTS.md, et CLAUDE.md comme pont](#agentsmd-et-claudemd-comme-pont).
 - **Aucun `git add` sur un dépôt existant.** Les fichiers sont créés sur le disque, l'index n'est pas touché : c'est à toi de relire puis d'ajouter.
 - **Aucune mise à jour rétroactive.** Un projet généré ne suit pas les versions suivantes du script. Relancer `init-project` dedans **ajoute ce qui manque et ne touche à rien d'autre** — c'est le seul rattrapage, et il est volontairement additif : un projet né en v1.0.0 récupère l'`AGENTS.md` de la v1.1.0, ses fichiers d'origine restent dans leur version d'origine, et le mélange est un état normal.
+
+  Une relance **redonne les mêmes flags qu'à la création** : `--web --gitlab` dans un projet GitLab. C'est justement parce que la relance est le mécanisme de rattrapage que les options ne peuvent plus avoir de défaut — c'est là qu'on oublie un flag tapé six mois plus tôt, et un défaut y répondait par un `.github/` en trop. Si les flags contredisent ce qui est déjà là, le script obéit et le signale :
+
+  ```
+  ⚠️  --github demandé, mais ce projet porte déjà une config GitLab.
+      Les deux vont cohabiter. Si c'est une faute de frappe, arrête ici.
+  ```
+
+  Le repère est le fichier généré (`.gitlab-ci.yml`, `.github/workflows/changelog.yml`), jamais le dossier : un `.github/` existe dans quantité de dépôts pour `dependabot.yml` ou `CODEOWNERS`, et le prendre pour un signal ferait crier au faux positif sur un projet GitLab parfaitement sain.
 
   Un scaffold est un point de départ, pas une dépendance. Le jour où il sait réécrire les fichiers d'un projet, il faut arbitrer entre ta version et la sienne : un `CLAUDE.md` personnalisé devient un conflit à résoudre, et l'outil se met à réclamer quelque chose au projet au lieu de lui donner. La structure est posée une fois ; ensuite le projet vit sa vie.
 
@@ -325,8 +360,11 @@ Aucun fichier en plus, et n'importe quel projet peut dire avec quelle version il
 | Refactor interne, sortie inchangée | Rien |
 | Un modèle modifié | Mineure |
 | Un fichier généré renommé ou supprimé | Majeure |
+| Le contrat de la ligne de commande rompu | Majeure |
 
 L'extraction des modèles, par exemple, n'a pas bougé la version : la sortie était identique octet pour octet.
+
+La dernière ligne a été ajoutée en v2.0.0, et elle comble un trou : les trois premières ne parlent que des fichiers générés, alors que la ligne de commande est l'autre chose que l'on consomme. Rendre `--web` et `--github` obligatoires ne change pas un seul octet de ce qui est produit — mais `init-project` nu ne produit plus rien, et tout alias ou script qui l'appelait casse. Sans cette ligne, ce palier n'était justifiable par aucune règle écrite.
 
 ### VERSION et tag ne peuvent pas diverger
 
@@ -400,7 +438,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 175 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 194 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert

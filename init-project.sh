@@ -21,7 +21,7 @@ set -Eeuo pipefail
 # Inscrite dans le message du commit initial des projets créés : aucun fichier
 # en plus, et n'importe quel projet peut dire avec quelle version il est né.
 # ----------------------------------------------------------------------------
-VERSION="1.2.0"
+VERSION="2.0.0"
 
 # ----------------------------------------------------------------------------
 # Où vit le script - et donc où vivent ses modèles
@@ -189,39 +189,49 @@ rollback() {
 trap 'rollback $LINENO "$BASH_COMMAND"' ERR
 
 # ----------------------------------------------------------------------------
-# Options
-#   --mobile   → checklist OWASP Mobile Top 10 au lieu du Top 10 web
-#   --no-docs  → ne génère pas docs/ (projet de design pur, POC jetable)
 # ----------------------------------------------------------------------------
+# Options - aucune n'a de valeur par défaut
+#   --web / --mobile    → référentiel(s) OWASP, cumulables
+#   --github / --gitlab → forge, cumulables
+#   --no-docs           → ne génère pas docs/ (design pur, POC jetable)
+#
+# Un défaut décidait à ta place d'un choix structurant : la forge et le
+# référentiel se découvraient six mois plus tard, dans un .github/ orphelin
+# au milieu d'un projet GitLab. La commande voulait dire deux choses selon le
+# dossier où on la tapait - la classe de bug qu'on veut supprimer, pas gérer.
+#
+# Le refus n'est pas une rigueur de principe : ce script se lance une dizaine
+# de fois par an. À cette fréquence on ne se souvient plus des options, et le
+# message de refus est la seule documentation qu'on lira. Deux flags à taper
+# ne sont pas de la friction ; un .github/ à supprimer six mois plus tard, si.
+#
+# --no-docs échappe à la règle. C'est une soustraction, pas un choix entre
+# deux branches équivalentes : les docs sont la raison d'être du script, pas
+# une variante à réclamer à chaque appel. La règle générale, valable pour les
+# options futures - obligatoire quand les branches sont équivalentes, défaut
+# quand l'une est la raison d'être de l'outil.
+# ----------------------------------------------------------------------------
+WEB=false
 MOBILE=false
 WITH_DOCS=true
+GITHUB=false
 GITLAB=false
 
 for arg in "$@"; do
   case "$arg" in
+    --web)     WEB=true ;;
     --mobile)  MOBILE=true ;;
     --no-docs) WITH_DOCS=false ;;
+    --github)  GITHUB=true ;;
     --gitlab)  GITLAB=true ;;
     *)
       echo "⚠️  Option inconnue : $arg"
-      echo "    Options valides : --mobile, --no-docs, --gitlab"
+      echo "    Options valides : --web, --mobile, --github, --gitlab, --no-docs"
       exit 1
       ;;
   esac
 done
 
-# --mobile ne pilote qu'une chose : la variante de docs/security/owasp.md.
-# Sans docs/, il n'a aucun effet. On le signale plutôt que de l'ignorer en
-# silence - mais on ne refuse pas : la combinaison est inoffensive, et la
-# faire échouer gênerait un alias ou un script appelant.
-if [ "$MOBILE" = true ] && [ "$WITH_DOCS" = false ]; then
-  echo "⚠️  --mobile ignoré : sans docs/, il n'y a pas de checklist OWASP à choisir."
-fi
-
-# Même logique pour --gitlab : sans CHANGELOG.md, il n'y a rien à protéger.
-if [ "$GITLAB" = true ] && [ "$WITH_DOCS" = false ]; then
-  echo "⚠️  --gitlab ignoré : sans docs/, il n'y a pas de CHANGELOG.md à protéger."
-fi
 
 # ----------------------------------------------------------------------------
 # Garde-fou : ne jamais s'exécuter depuis le home ou la racine
@@ -245,6 +255,84 @@ if [ ! -d "$TEMPLATES" ]; then
   echo "    Le script lit ses modèles dans templates/, à côté de lui."
   echo "    Il doit rester dans son dépôt - un fichier copié seul ne suffit plus."
   exit 1
+fi
+
+# ----------------------------------------------------------------------------
+# Les choix obligatoires
+#
+# Placé APRÈS les garde-fous : un script copié seul, ou lancé depuis ~, a un
+# problème d'installation, pas d'options. Lui réclamer --web l'enverrait
+# corriger la mauvaise chose.
+#
+# Les deux manques sont réclamés ensemble, jamais l'un après l'autre : deux
+# refus successifs feraient relancer la commande deux fois pour la même
+# raison.
+# ----------------------------------------------------------------------------
+OWASP_MANQUANT=false
+FORGE_MANQUANTE=false
+if [ "$WEB" = false ] && [ "$MOBILE" = false ]; then OWASP_MANQUANT=true; fi
+if [ "$GITHUB" = false ] && [ "$GITLAB" = false ]; then FORGE_MANQUANTE=true; fi
+
+if [ "$WITH_DOCS" = true ] && { [ "$OWASP_MANQUANT" = true ] || [ "$FORGE_MANQUANTE" = true ]; }; then
+  echo "⚠️  Il manque un choix, et le script ne le fait pas à ta place."
+  echo ""
+  if [ "$OWASP_MANQUANT" = true ]; then
+    echo "   Référentiel OWASP   --web      le Top 10 web"
+    echo "                       --mobile   le Mobile Top 10"
+    echo "                       les deux   un monorepo qui porte les deux surfaces"
+    echo ""
+  fi
+  if [ "$FORGE_MANQUANTE" = true ]; then
+    echo "   Forge               --github   template de PR + job Actions"
+    echo "                       --gitlab   template de MR + job GitLab CI"
+    echo ""
+  fi
+  echo "   init-project --web --github             le cas courant"
+  echo "   init-project --mobile --gitlab"
+  echo "   init-project --web --mobile --github    monorepo web + mobile"
+  echo "   init-project --no-docs                  design pur : aucun des deux"
+  echo ""
+  echo "   Ces deux choix décident de fichiers commités dans le projet, et se"
+  echo "   relancent à l'identique dans six mois : rien ici ne se devine."
+  exit 1
+fi
+
+# Sans docs/, il n'y a ni checklist OWASP ni CHANGELOG à protéger : les flags
+# passés quand même sont sans effet. On le signale plutôt que de les ignorer
+# en silence - mais on ne refuse pas : la combinaison est inoffensive, et la
+# faire échouer gênerait un alias ou un script appelant.
+if [ "$WITH_DOCS" = false ]; then
+  if [ "$WEB" = true ] || [ "$MOBILE" = true ]; then
+    echo "⚠️  --web/--mobile sans effet : sans docs/, il n'y a pas de checklist OWASP."
+  fi
+  if [ "$GITHUB" = true ] || [ "$GITLAB" = true ]; then
+    echo "⚠️  --github/--gitlab sans effet : sans docs/, il n'y a pas de CHANGELOG.md à protéger."
+  fi
+fi
+
+# ----------------------------------------------------------------------------
+# La forge demandée contredit-elle ce qui est déjà là ?
+#
+# On le dit, on ne décide rien : le flag explicite fait foi. L'obligation
+# supprime l'oubli, pas la faute de frappe - un projet GitLab relancé avec
+# --github par réflexe génère toujours les deux.
+#
+# Le repère, ce sont les fichiers que ce script génère, jamais le dossier :
+# un .github/ existe dans quantité de dépôts pour dependabot ou CODEOWNERS,
+# et le prendre pour un signal ferait crier au faux positif sur un projet
+# GitLab parfaitement sain.
+# ----------------------------------------------------------------------------
+if [ "$GITHUB" = true ] && [ "$GITLAB" = false ]; then
+  if [ -f ./.gitlab-ci.yml ] || [ -f ./.gitlab/merge_request_templates/Default.md ]; then
+    echo "⚠️  --github demandé, mais ce projet porte déjà une config GitLab."
+    echo "    Les deux vont cohabiter. Si c'est une faute de frappe, arrête ici."
+  fi
+fi
+if [ "$GITLAB" = true ] && [ "$GITHUB" = false ]; then
+  if [ -f ./.github/workflows/changelog.yml ] || [ -f ./.github/pull_request_template.md ]; then
+    echo "⚠️  --gitlab demandé, mais ce projet porte déjà une config GitHub."
+    echo "    Les deux vont cohabiter. Si c'est une faute de frappe, arrête ici."
+  fi
 fi
 
 PROJECT_NAME=$(basename "$PWD")
@@ -479,15 +567,13 @@ owasp_migrer() {
   mv "$tmp" "$fichier"
 }
 
-# Le référentiel visé par ce lancement. --mobile ne remplace plus rien : il
-# désigne simplement la checklist dont on veut s'assurer la présence.
-if [ "$MOBILE" = false ]; then
-  OWASP_NOM=web
-  OWASP_MARQ='^| A01 '
-else
-  OWASP_NOM=mobile
-  OWASP_MARQ='^| M1 '
-fi
+# Les référentiels demandés, dans l'ordre où ils apparaîtront dans le fichier.
+# --web et --mobile ne s'excluent pas : un monorepo a deux surfaces d'attaque,
+# et les deux checklists tiennent dans un seul owasp.md - la règle du CLAUDE.md
+# global étant indexée sur ce chemin littéral, la scinder la désactiverait.
+OWASP_DEMANDES=""
+if [ "$WEB" = true ]; then OWASP_DEMANDES="web"; fi
+if [ "$MOBILE" = true ]; then OWASP_DEMANDES="$OWASP_DEMANDES mobile"; fi
 
 # Le squelette ne contient aucune checklist : en-tête, séparateur, notes. Les
 # sections viennent s'insérer entre l'en-tête et le séparateur.
@@ -498,14 +584,31 @@ if [ ! -f "$OWASP" ]; then
   OWASP_NEUF=true
 fi
 
-if grep -q "$OWASP_MARQ" "$OWASP"; then
-  echo "   $OWASP - checklist $OWASP_NOM déjà présente, conservée"
-else
+# Une seule photo et une seule migration par lancement, même si les deux
+# checklists sont demandées : la seconde itération travaille sur un fichier
+# déjà au format à sections, et re-photographier écraserait l'état d'origine
+# par un état intermédiaire.
+OWASP_PHOTO=false
+OWASP_PREMIERE=""   # set -u interdit une variable non initialisée
+
+for OWASP_NOM in $OWASP_DEMANDES; do
+  if [ "$OWASP_NOM" = web ]; then
+    OWASP_MARQ='^| A01 '
+  else
+    OWASP_MARQ='^| M1 '
+  fi
+
+  if grep -q "$OWASP_MARQ" "$OWASP"; then
+    echo "   $OWASP - checklist $OWASP_NOM déjà présente, conservée"
+    continue
+  fi
+
   # Fichier préexistant : on le photographie avant d'y toucher, pour que le
   # rollback puisse le rendre à l'octet près.
-  if [ "$OWASP_NEUF" = false ]; then
+  if [ "$OWASP_NEUF" = false ] && [ "$OWASP_PHOTO" = false ]; then
     snapshot "$OWASP"
     owasp_migrer "$OWASP"
+    OWASP_PHOTO=true
   fi
 
   OWASP_TMP=$(mktemp)
@@ -513,12 +616,13 @@ else
   owasp_inserer "$OWASP" "$OWASP_TMP"
   rm -f "$OWASP_TMP"
 
-  if [ "$OWASP_NEUF" = true ]; then
+  if [ "$OWASP_NEUF" = true ] && [ "$OWASP_PREMIERE" != posee ]; then
     echo "   $OWASP - créé (checklist $OWASP_NOM)"
+    OWASP_PREMIERE=posee
   else
     echo "   $OWASP - checklist $OWASP_NOM ajoutée"
   fi
-fi
+done
 
 # ----------------------------------------------------------------------------
 # docs/adr/0000-template.md - modèle à copier
@@ -667,7 +771,9 @@ else
   echo "   ./.gitlab-ci.yml - déjà présent, conservé"
 fi
 
-else
+fi
+
+if [ "$GITHUB" = true ]; then
 
 # ----------------------------------------------------------------------------
 # GitHub - un seul fichier de template, à un emplacement imposé.
@@ -865,7 +971,8 @@ if [ "$WITH_DOCS" = true ]; then
   if [ "$GITLAB" = true ]; then
     echo "   ./.gitlab/               - template MR (commité)"
     echo "   ./.gitlab-ci.yml         - job CI bloquant (commité)"
-  else
+  fi
+  if [ "$GITHUB" = true ]; then
     echo "   ./.github/               - template PR + job CI (commité)"
   fi
 fi
