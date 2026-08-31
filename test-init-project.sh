@@ -556,12 +556,28 @@ if git worktree add -q ../wt-arbre -b feature 2>/dev/null; then
   if git log --oneline | grep -q 'init: structure projet'; then ko "worktree : commit init posé sur la branche de feature"; else ok "worktree : aucun commit init parasite"; fi
   if echo "$out" | grep -q "repo déjà existant"; then ok "worktree : dépôt existant reconnu"; else ko "worktree pris pour un dossier vierge"; fi
   if [ -f design/contexte.md ]; then ok "worktree : la structure est créée quand même"; else ko "rien créé dans la worktree"; fi
+  if grep -q 'wt-depot' AGENTS.md; then ok "worktree : {{PROJET}} porte le nom du dépôt"; else ko "worktree : nom du worktree inscrit dans AGENTS.md"; fi
+  if grep -q 'wt-arbre' AGENTS.md; then ko "worktree : artefact de branche versionné"; else ok "worktree : aucun nom de branche dans les fichiers commités"; fi
+  for f in docs/README.md design/contexte.md brief/README.md; do
+    if grep -q 'wt-arbre' "$f"; then ko "worktree : nom de branche dans $f"; else ok "worktree : $f porte le bon nom"; fi
+  done
+  if echo "$out" | grep -q "worktree détecté"; then ok "worktree : la provenance du nom est dite"; else ko "provenance silencieuse"; fi
   out=$(bash "$SCRIPT" --web --github --simuler 2>&1)
   if echo "$out" | grep -q "repo déjà existant"; then ok "worktree : la simulation le dit aussi"; else ko "simulation : worktree pris pour un dossier vierge"; fi
 else
   saute "git worktree indisponible"
 fi
 
+
+# Un sous-dossier de dépôt n'est pas un worktree : git y rend --git-dir en
+# absolu et --git-common-dir en relatif alors qu'ils désignent le même .git.
+# Comparer les chaînes plutôt que les chemins résolus renommerait le projet
+# là où il n'y a rien à corriger.
+fresh sous-dossier && git init -q . && mkdir -p apps/web
+cd apps/web || exit 1
+out=$(bash "$SCRIPT" --web --github 2>&1)
+if echo "$out" | grep -q "🚀 Init - web"; then ok "sous-dossier : nom du dossier, comportement inchangé"; else ko "sous-dossier pris pour un worktree"; fi
+if echo "$out" | grep -q "worktree détecté"; then ko "sous-dossier : faux positif worktree"; else ok "sous-dossier : aucune détection de worktree"; fi
 echo ""
 echo "════════════════════════════════════════════════════════"
 echo " 10. PROTECTION DU CHANGELOG"
