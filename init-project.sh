@@ -410,13 +410,51 @@ if [ "$GITLAB" = true ] && [ "$GITHUB" = false ]; then
   fi
 fi
 
+# ----------------------------------------------------------------------------
+# Le nom du projet
+#
+# Le dossier courant, sauf dans un worktree où il porte le nom de la branche :
+# lancé depuis « sauverLaFace-DOCS-02 », le script inscrivait ce nom dans les
+# quatre fichiers commités qui portent {{PROJET}} - AGENTS.md, docs/README.md,
+# design/contexte.md, brief/README.md. Un artefact de branche, versionné.
+#
+# C'est la seconde moitié du bug du garde -d/-e : même situation, autre
+# conséquence. Le garde corrigé empêche le commit parasite, pas cette
+# déduction-là.
+#
+# Le test d'un worktree lié est --git-dir différent de --git-common-dir. Il
+# faut comparer les chemins RÉSOLUS : depuis un simple sous-dossier de dépôt,
+# git rend l'un en absolu et l'autre en relatif alors qu'ils désignent le même
+# .git - une comparaison de chaînes prendrait apps/web pour un worktree et
+# renommerait le projet là où il n'y a rien à corriger.
+#
+# Un sous-dossier reste donc traité comme avant : c'est un bug de worktree
+# qu'on répare, pas une redéfinition de ce qu'est un projet.
+# ----------------------------------------------------------------------------
 PROJECT_NAME=$(basename "$PWD")
+NOM_DEPUIS_DEPOT=false
+if command -v git > /dev/null 2>&1 && git rev-parse --git-dir > /dev/null 2>&1; then
+  gitdir=$(cd -P "$(git rev-parse --git-dir)" 2>/dev/null && pwd) || gitdir=""
+  commun=$(cd -P "$(git rev-parse --git-common-dir)" 2>/dev/null && pwd) || commun=""
+  if [ -n "$gitdir" ] && [ -n "$commun" ] && [ "$gitdir" != "$commun" ]; then
+    racine=$(cd -P "$commun/.." 2>/dev/null && pwd) || racine=""
+    if [ -n "$racine" ]; then
+      PROJECT_NAME=$(basename "$racine")
+      NOM_DEPUIS_DEPOT=true
+    fi
+  fi
+fi
+
 TODAY=$(date +%Y-%m-%d)
 
 if [ "$SIMULER" = true ]; then
   echo "🔍 Simulation - $PROJECT_NAME : rien ne sera écrit."
 else
   echo "🚀 Init - $PROJECT_NAME..."
+fi
+# La provenance se dit : sans ça, elle se découvrirait dans un fichier commité.
+if [ "$NOM_DEPUIS_DEPOT" = true ]; then
+  echo "   worktree détecté - nom pris sur le dépôt principal, pas sur $(basename "$PWD")"
 fi
 
 # ----------------------------------------------------------------------------
