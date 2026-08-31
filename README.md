@@ -600,8 +600,11 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 241 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 242 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
+
+# Sous Git Bash (Windows), forcer les vrais liens symboliques :
+MSYS=winsymlinks:nativestrict bash test-init-project.sh init-project.sh
 
 # 4. Commit une fois les trois au vert
 git add init-project.sh
@@ -609,6 +612,16 @@ git commit -m "..."
 
 ```
 
+
+> ⚠️ **Sous Git Bash, un test se saute en silence.** Le cas « appel par lien
+> symbolique » ne s'exécute que si `ln -s` produit un vrai lien : sans droits
+> administrateur ni mode développeur, Windows copie le fichier, `[ -L ]` est
+> faux, et la suite affiche « test sauté » au milieu de deux cents lignes
+> vertes. C'est par là qu'une invocation du script sans ses flags obligatoires
+> est passée jusqu'en CI, où Ubuntu et macOS l'ont attrapée. D'où la seconde
+> commande : elle fait tourner la suite dans les mêmes conditions que la CI.
+>
+> Le décompte final le dit aussi — 242 cas avec les liens, 241 sans.
 Si un outil manque, voir [Prérequis](#prérequis).
 
 La suite de tests se termine par un décompte et sort en code 1 si un cas échoue - utilisable tel quel dans un hook ou une CI.
