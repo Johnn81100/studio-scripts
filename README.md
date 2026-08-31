@@ -600,7 +600,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 243 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 249 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # Sous Git Bash (Windows), forcer les vrais liens symboliques :
