@@ -12,6 +12,18 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 > `git log` - l'y recopier obligerait à régénérer ce fichier à chaque
 > commit, pour une information qui existe déjà.
 
+## [2.2.1] - 2026-08-31
+
+### Corrigé
+- reconnaître un dépôt git dans un worktree
+
+### Documentation
+- dire que la suite saute un test sous Git Bash
+
+### Interne
+- le README doit annoncer le nombre de cas réellement exécuté
+- le test du symlink appelait le script sans ses flags
+
 ## [2.2.0] - 2026-08-31
 
 ### Ajouté
