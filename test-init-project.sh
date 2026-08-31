@@ -122,7 +122,7 @@ if [ ! -d design ]; then ok "modèles absents : rien créé"; else ko "des fichi
 fresh tpl-symlink
 mkdir -p bin
 if ln -s "$SCRIPT_ABS" bin/lien 2>/dev/null && [ -L bin/lien ]; then
-  bash bin/lien >/dev/null 2>&1
+  bash bin/lien --web --github >/dev/null 2>&1
   if [ -f design/contexte.md ]; then ok "appel par symlink : modèles résolus"; else ko "symlink : modèles introuvables"; fi
 else
   echo "  – liens symboliques indisponibles, test sauté"
