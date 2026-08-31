@@ -541,6 +541,26 @@ out=$(bash "$SCRIPT" --web --github 2>&1); rc=$?
 check "tout préexiste, dépôt absent : pas d'échec" "$rc" "0"
 if echo "$out" | grep -q "rien de neuf"; then ok "message explicite si rien à commiter"; else ko "message manquant"; fi
 
+# Dans un git worktree, .git n'est pas un dossier mais un fichier d'une ligne
+# pointant vers le dépôt principal. Le garde testait -d : il ne le reconnaissait
+# pas, se croyait dans un dossier vierge, et posait un « init: structure projet
+# - <nom du worktree> » sur la branche de feature. Le CLAUDE.md global impose
+# une worktree par feature, donc c'est le cas courant, pas le cas limite.
+fresh wt-depot && git init -q . && echo x > f.txt && git add . >/dev/null 2>&1 && git commit -qm "base"
+if git worktree add -q ../wt-arbre -b feature 2>/dev/null; then
+  cd ../wt-arbre || exit 1
+  if [ -f .git ]; then ok "worktree : .git est bien un fichier, pas un dossier"; else ko "worktree non représentatif"; fi
+  avant=$(git rev-list --count HEAD)
+  out=$(bash "$SCRIPT" --web --github 2>&1)
+  check "worktree : aucun commit ajouté" "$(git rev-list --count HEAD)" "$avant"
+  if git log --oneline | grep -q 'init: structure projet'; then ko "worktree : commit init posé sur la branche de feature"; else ok "worktree : aucun commit init parasite"; fi
+  if echo "$out" | grep -q "repo déjà existant"; then ok "worktree : dépôt existant reconnu"; else ko "worktree pris pour un dossier vierge"; fi
+  if [ -f design/contexte.md ]; then ok "worktree : la structure est créée quand même"; else ko "rien créé dans la worktree"; fi
+  out=$(bash "$SCRIPT" --web --github --simuler 2>&1)
+  if echo "$out" | grep -q "repo déjà existant"; then ok "worktree : la simulation le dit aussi"; else ko "simulation : worktree pris pour un dossier vierge"; fi
+else
+  saute "git worktree indisponible"
+fi
 
 echo ""
 echo "════════════════════════════════════════════════════════"

@@ -1098,7 +1098,7 @@ echo ""
 # En simulation, aucun git init, aucun add, aucun commit : ce sont les seules
 # écritures qui sortent du dossier de travail pour toucher un historique.
 if [ "$SIMULER" = true ]; then
-  if [ -d ./.git ]; then
+  if [ -e ./.git ]; then
     echo "   git - repo déjà existant, rien à faire"
   else
     echo "   git - le repo serait initialisé, avec un commit initial ciblé"
@@ -1106,7 +1106,17 @@ if [ "$SIMULER" = true ]; then
 elif ! command -v git &> /dev/null; then
   echo "⚠️  git non trouvé - init ignoré"
 else
-  if [ ! -d ./.git ]; then
+  # -e et non -d : dans un git worktree, .git n'est pas un dossier mais un
+  # fichier d'une ligne pointant vers le dépôt principal. Avec -d, le garde
+  # ne le reconnaissait pas, le script se croyait dans un dossier vierge et
+  # posait un commit « init: structure projet - <nom du worktree> » sur la
+  # branche de feature. Sans dégât - git répond « Reinitialized existing
+  # repository » - mais l'historique est pollué et le nom du projet est faux.
+  #
+  # Ça compte : le CLAUDE.md global impose une worktree par feature, donc
+  # c'est le cas courant et non le cas limite. Et c'est ce même garde qui
+  # arme GIT_INITIALIZED, dont le rollback fait `rm -rf ./.git`.
+  if [ ! -e ./.git ]; then
     git init
 
     # Ajout ciblé : seuls les fichiers créés par ce script entrent dans le
