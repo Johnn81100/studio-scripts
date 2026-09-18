@@ -15,7 +15,7 @@ Scripts de démarrage de projet - structure design, documentation de cadrage, Cl
 | Outil | Rôle | Sans lui |
 |---|---|---|
 | `bash` 3.2+ | Exécute le script | Rien ne tourne |
-| `git` | Dépôt et commit initial | La structure est créée, l'init git est ignorée avec un message |
+| `git` 2.28+ | Dépôt et commit initial, sur `main` (`git init -b`) | La structure est créée, l'init git est ignorée avec un message |
 | `shellcheck` | Linter, étape 2 des vérifications | Le test correspondant est sauté, la suite reste verte |
 
 `shellcheck` n'est utile que pour modifier le script, pas pour l'utiliser :
@@ -644,7 +644,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 259 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 260 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # Sous Git Bash (Windows), forcer les vrais liens symboliques :

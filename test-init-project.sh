@@ -517,6 +517,14 @@ if git ls-files | grep -qx 'design/maquettes/.gitkeep'; then ok "design/maquette
 if git ls-files | grep -q '.claude/settings.json'; then ok "settings.json commité"; else ko "settings.json non commité"; fi
 if git ls-files | grep -qx 'CHANGELOG.md'; then ok "CHANGELOG.md commité"; else ko "CHANGELOG.md non commité"; fi
 check "commit initial : 18 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "18"
+
+# Les modèles supposent main (check-changelog.sh, docs/README.md). Sans
+# branche précisée, git init suit init.defaultBranch, et à défaut master : le
+# projet naissait sur une branche que sa propre doc ne nomme pas. On force
+# master en config pour que le test ne dépende pas de la machine qui le lance.
+fresh git-branche && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=init.defaultBranch GIT_CONFIG_VALUE_0=master \
+  bash "$SCRIPT" --web --github >/dev/null 2>&1
+check "branche initiale : main, quelle que soit la config git" "$(git symbolic-ref --short HEAD)" "main"
 echo '{}' > .claude/settings.local.json
 if git check-ignore -q .claude/settings.local.json; then ok "settings.local.json ignoré"; else ko "settings.local.json suivi (mauvais)"; fi
 mkdir -p design/maquettes && echo "<html>" > design/maquettes/ecran.html

@@ -1155,7 +1155,11 @@ else
   # c'est le cas courant et non le cas limite. Et c'est ce même garde qui
   # arme GIT_INITIALIZED, dont le rollback fait `rm -rf ./.git`.
   if [ ! -e ./.git ]; then
-    git init
+    # Branche nommée explicitement : les modèles supposent main
+    # (check-changelog.sh, docs/README.md). Sans -b, git suit
+    # init.defaultBranch, et à défaut master : le projet naissait sur une
+    # branche que sa propre doc ne nomme pas.
+    git init -b main
 
     # Ajout ciblé : seuls les fichiers créés par ce script entrent dans le
     # commit initial. Un `git add .` embarquerait tout ce qui traînait déjà
