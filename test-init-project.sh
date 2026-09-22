@@ -498,6 +498,23 @@ if grep -q 'Interdits' AGENTS.md; then ok "AGENTS.md : interdits présents"; els
 if grep -q 'sans pointer un fichier réel' AGENTS.md; then ok "AGENTS.md : interdit OWASP explicite"; else ko "interdit OWASP absent"; fi
 if grep -q 'brief/' AGENTS.md; then ok "AGENTS.md : amorçage depuis brief/"; else ko "amorçage absent"; fi
 
+# Les conventions git. Une session qui s'interdit de supposer un nom de
+# branche bloque au premier commit tant que rien ne l'écrit : c'est chaque
+# valeur qui débloque un geste, pas le titre de la section. D'où une
+# assertion par valeur, et non un seul grep sur « ## Git ».
+section_git=$(awk '/^## Git$/ { f=1; next } /^## / { f=0 } f' AGENTS.md)
+if [ -n "$section_git" ]; then ok "AGENTS.md : section Git présente"; else ko "section Git absente"; fi
+if printf '%s' "$section_git" | grep -q 'intégration.*`main`'; then ok "AGENTS.md : main comme branche d'intégration"; else ko "branche d'intégration non nommée"; fi
+if printf '%s' "$section_git" | grep -q 'jamais'; then ok "AGENTS.md : interdit de développer sur l'intégration"; else ko "rien n'interdit de développer sur main"; fi
+if printf '%s' "$section_git" | grep -q '`type/description`'; then ok "AGENTS.md : forme du nom de branche"; else ko "forme du nom de branche absente"; fi
+manquants=""
+for t in feat fix docs refactor test chore; do
+  printf '%s' "$section_git" | grep -q "\`$t\`" || manquants="$manquants $t"
+done
+if [ -z "$manquants" ]; then ok "AGENTS.md : les six types de branche listés"; else ko "AGENTS.md : types de branche absents :$manquants"; fi
+if printf '%s' "$section_git" | grep -q 'feat/12-carte-pays'; then ok "AGENTS.md : exemple avec numéro d'issue"; else ko "place du numéro d'issue non montrée"; fi
+if printf '%s' "$section_git" | grep -q '`.claude/worktrees/`'; then ok "AGENTS.md : emplacement des worktrees"; else ko "emplacement des worktrees absent"; fi
+
 # Commités : c'est tout l'intérêt, ils doivent survivre au clone.
 if git check-ignore -q AGENTS.md 2>/dev/null; then ko "AGENTS.md ignoré par git"; else ok "AGENTS.md non ignoré"; fi
 if grep -q "$(date +%Y-%m-%d)" docs/architecture.md; then ok "date du jour injectée"; else ko "date absente"; fi
