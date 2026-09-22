@@ -36,6 +36,20 @@ rien n'a encore été construit. C'est l'état normal d'un projet neuf.
 **Ne jamais rédiger un ADR pour une décision qui n'a pas été prise.** Un ADR
 consigne un arbitrage réel et les options écartées, pas une intention.
 
+## Git
+
+| Quoi | Valeur |
+|---|---|
+| Branche d'intégration | `main`. On n'y développe jamais. |
+| Nom de branche | `type/description` : description en français, en minuscules, mots séparés par des tirets. |
+| Types | `feat`, `fix`, `docs`, `refactor`, `test`, `chore` - les mêmes que les préfixes de commit. |
+| Avec une issue | Le numéro s'insère après le type : `feat/12-carte-pays`. |
+| Où travailler | Un worktree par branche, rangé dans `.claude/worktrees/`. |
+
+Le worktree n'est pas un détail de confort : plusieurs sessions peuvent
+travailler en même temps sur ce dépôt, et changer de branche dans le dépôt
+principal déplace le sol sous celle qui y travaillait déjà.
+
 ## Le dossier brief/
 
 `brief/` contient les documents du client et n'est pas versionné. Tu peux les
