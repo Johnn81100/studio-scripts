@@ -1156,10 +1156,21 @@ else
   # arme GIT_INITIALIZED, dont le rollback fait `rm -rf ./.git`.
   if [ ! -e ./.git ]; then
     # Branche nommée explicitement : les modèles supposent main
-    # (check-changelog.sh, docs/README.md). Sans -b, git suit
+    # (check-changelog.sh, docs/README.md). Sans elle, git suit
     # init.defaultBranch, et à défaut master : le projet naissait sur une
     # branche que sa propre doc ne nomme pas.
-    git init -b main
+    #
+    # -c init.defaultBranch plutôt que l'option -b, qui demande git 2.28 :
+    # une clé de config inconnue passée par -c est ignorée sans erreur par
+    # les versions antérieures, et le symbolic-ref qui suit rattrape alors
+    # le coup. Il est sans risque : HEAD n'a pas encore de commit, le
+    # renommer ne réécrit qu'une référence.
+    #
+    # Passer par -c plutôt que par git init seul évite aussi le pavé de
+    # hint sur le nom de branche par défaut, que git affiche tant que
+    # init.defaultBranch n'est pas défini.
+    git -c init.defaultBranch=main init
+    git symbolic-ref HEAD refs/heads/main
 
     # Ajout ciblé : seuls les fichiers créés par ce script entrent dans le
     # commit initial. Un `git add .` embarquerait tout ce qui traînait déjà
