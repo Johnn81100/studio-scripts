@@ -665,7 +665,8 @@ git commit -m "..."
 > est passée jusqu'en CI, où Ubuntu et macOS l'ont attrapée. D'où la seconde
 > commande : elle fait tourner la suite dans les mêmes conditions que la CI.
 >
-> Le décompte final le dit aussi — 242 cas avec les liens, 241 sans.
+> Le décompte final le dit aussi : un cas passe de réussi à sauté, et le
+> total, lui, ne bouge pas.
 Si un outil manque, voir [Prérequis](#prérequis).
 
 La suite de tests se termine par un décompte et sort en code 1 si un cas échoue - utilisable tel quel dans un hook ou une CI.
@@ -679,7 +680,6 @@ Un échec ne dit pas de quel côté est l'erreur : le script peut être en cause
 Les modèles vivent dans `templates/`, plus dans le script — voir [Les modèles](#les-modèles). Modifier le contenu généré ne demande plus de toucher au bash.
 
 En revanche, certains tests vérifient ce contenu : nombre de piliers, lignes du tableau OWASP, absence de techno codée en dur. Ajouter un pilier ou une ligne OWASP demande toujours de mettre à jour l'assertion correspondante dans `test-init-project.sh`.
-Les templates sont dans des heredocs. Certains tests vérifient leur contenu - nombre de piliers, lignes du tableau OWASP, absence de techno codée en dur. Ajouter un pilier ou une ligne OWASP demande de mettre à jour l'assertion correspondante dans `test-init-project.sh`.
 
 ## Tester une modification sans commiter
 
