@@ -266,7 +266,7 @@ docs/
 └── workflows/changelog.yml
 .claude/                - config, skills et agents Claude Code
 brief/                  - documents fournis par le client (ignorés par git)
-AGENTS.md               - règles de maintenance, lues par les agents
+AGENTS.md               - règles de maintenance et conventions git, lues par les agents
 CLAUDE.md               - une ligne : @AGENTS.md (Claude Code ne lit pas AGENTS.md)
 CHANGELOG.md            - historique des versions, format Keep a Changelog
 .gitattributes          - fins de ligne LF + fusion par empilement du CHANGELOG
@@ -302,13 +302,14 @@ Si un `.gitignore` préexistant couvre un fichier que le script vient de créer,
 
 Un projet cloné arrivait avec des fichiers de suivi vides et **aucune indication de quand les remplir** : la règle restait sur la machine de celui qui avait créé le projet. `AGENTS.md` la fait voyager avec le dépôt.
 
-Il contient trois choses, et rien d'autre :
+Il contient quatre choses, et rien d'autre :
 
 - **un amorçage**, une seule fois : si `brief/` contient des documents et qu'`architecture.md` est encore au modèle, proposer un premier jet. Proposer, pas décider.
 - **des déclencheurs** : une décision tranchée → un ADR ; une feature touchant l'authentification → la ligne OWASP ; une dépendance ajoutée → relire `architecture.md`.
 - **des interdits** : ne jamais cocher une ligne OWASP sans pointer un fichier réel, ne jamais rédiger un ADR pour une décision non prise.
+- **des conventions git** : branche d'intégration, nommage des branches, emplacement des worktrees (voir [Les conventions git](#les-conventions-git)).
 
-Ce dernier point n'est pas décoratif. Sans lui, un agent à qui on demande de « remplir la documentation » produit dix lignes OWASP plausibles et invérifiables — un fichier faussement rassurant, pire que le vide parce que le vide, lui, se voit.
+Les interdits ne sont pas décoratifs. Sans eux, un agent à qui on demande de « remplir la documentation » produit dix lignes OWASP plausibles et invérifiables — un fichier faussement rassurant, pire que le vide parce que le vide, lui, se voit.
 
 > **Des déclencheurs, pas des tâches.** Une tâche se fait une fois ou jamais ; un déclencheur se rappelle au bon moment, indéfiniment.
 
@@ -328,6 +329,24 @@ Un lien symbolique ferait la même chose, mais exige les droits administrateur o
 La détection cherche la chaîne `@AGENTS.md` n'importe où dans le fichier, pas une ligne exacte : l'import peut être indenté ou suivi d'un commentaire, seule sa présence compte.
 
 > Le `CLAUDE.md` généré avait été retiré parce qu'il n'aurait contenu que des placeholders. L'objection ne tient plus : il ne contient aucun contenu, il pointe. Et `AGENTS.md` porte des règles utiles dès la première seconde.
+
+### Les conventions git
+
+Une session qui s'interdit de supposer une convention de branche bloque au premier commit : elle ne sait ni comment nommer la branche, ni où travailler, ni quelle branche ne pas toucher, et attend un arbitrage que personne n'a écrit. Le scaffold tranche donc, plutôt que de laisser le silence trancher à chaque projet.
+
+| Quoi | Défaut | Ce qu'il débloque |
+|---|---|---|
+| Branche d'intégration | `main`, jamais de développement dessus | La branche à ne pas toucher, et la base des autres |
+| Nom de branche | `type/description`, en français, minuscules, tirets | Nommer sans demander |
+| Types | `feat`, `fix`, `docs`, `refactor`, `test`, `chore` | Les mêmes six que les préfixes de commit : un seul vocabulaire à retenir |
+| Avec une issue | Le numéro après le type : `feat/12-carte-pays` | Le lien branche/issue sans casser le tri par type |
+| Où travailler | Un worktree par branche, dans `.claude/worktrees/` | Deux sessions en parallèle sans se déplacer le sol |
+
+Ce sont des défauts, pas des contraintes : ils vivent dans l'`AGENTS.md` du projet, qui est un fichier du projet. Une équipe qui livre depuis `develop`, ou qui nomme ses branches en anglais, change la ligne concernée et le reste tient.
+
+**Ce qui n'y est pas : le dépôt distant.** Où il vit, à quel nom il est créé, à partir de quand : ce sont des questions de contexte, pas des conventions de branche. Un projet en prestation, un projet perso et un fork interne y répondent différemment, et aucune valeur par défaut ne serait vraie plus d'une fois sur deux. Une telle règle s'ajoute à la main dans l'`AGENTS.md` du projet qui en a besoin.
+
+> **La règle d'entrée du scaffold porte sur les fichiers**, pas sur les sections : celle-ci n'ajoute rien à maintenir, elle remplit un fichier qui existe déjà. Le filtre qu'elle doit passer est celui d'`AGENTS.md` : une règle qui, sans le dépôt, resterait sur la machine de celui qui a créé le projet.
 
 ### Les quatre outils de suivi
 
@@ -479,7 +498,7 @@ Elle se vérifie sur l'inventaire complet :
 | `CHANGELOG.md` | déclencheur « une PR est prête », et l'objet du contrôle |
 | `.ci/check-changelog.sh` | le contrôle lui-même |
 | `.github/` · `.gitlab/` | ce qui déclenche le contrôle, et le rappelle à l'ouverture |
-| `AGENTS.md` | porte les déclencheurs |
+| `AGENTS.md` | porte les déclencheurs et les conventions git |
 | `CLAUDE.md` | le pont sans lequel aucun agent ne les lit |
 | `docs/README.md` · `brief/README.md` | disent quand ouvrir les précédents |
 | `.gitattributes` · `.gitignore` · `.gitkeep` | infrastructure, pas du contenu |
@@ -644,7 +663,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 260 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 267 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # Sous Git Bash (Windows), forcer les vrais liens symboliques :
@@ -679,7 +698,7 @@ Un échec ne dit pas de quel côté est l'erreur : le script peut être en cause
 
 Les modèles vivent dans `templates/`, plus dans le script — voir [Les modèles](#les-modèles). Modifier le contenu généré ne demande plus de toucher au bash.
 
-En revanche, certains tests vérifient ce contenu : nombre de piliers, lignes du tableau OWASP, absence de techno codée en dur. Ajouter un pilier ou une ligne OWASP demande toujours de mettre à jour l'assertion correspondante dans `test-init-project.sh`.
+En revanche, certains tests vérifient ce contenu : nombre de piliers, lignes du tableau OWASP, valeurs de la section Git, absence de techno codée en dur. Ajouter un pilier, une ligne OWASP ou une convention demande toujours de mettre à jour l'assertion correspondante dans `test-init-project.sh`.
 
 ## Tester une modification sans commiter
 
