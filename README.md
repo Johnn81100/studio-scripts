@@ -15,7 +15,7 @@ Scripts de démarrage de projet - structure design, documentation de cadrage, Cl
 | Outil | Rôle | Sans lui |
 |---|---|---|
 | `bash` 3.2+ | Exécute le script | Rien ne tourne |
-| `git` 2.28+ | Dépôt et commit initial, sur `main` (`git init -b`) | La structure est créée, l'init git est ignorée avec un message |
+| `git` | Dépôt et commit initial, sur `main` quelle que soit ta config | La structure est créée, l'init git est ignorée avec un message |
 | `shellcheck` | Linter, étape 2 des vérifications | Le test correspondant est sauté, la suite reste verte |
 
 `shellcheck` n'est utile que pour modifier le script, pas pour l'utiliser :
