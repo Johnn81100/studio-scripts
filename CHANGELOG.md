@@ -12,6 +12,20 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 > `git log` - l'y recopier obligerait à régénérer ce fichier à chaque
 > commit, pour une information qui existe déjà.
 
+## [2.3.0] - 2026-09-22
+
+### Ajouté
+- le modèle AGENTS.md pose les conventions git du projet
+- le projet généré explique son dossier de config Claude Code
+
+### Corrigé
+- la branche main sans exiger git 2.28
+- le dépôt généré naît sur main, comme le supposent ses modèles
+
+### Documentation
+- deux dérives du README, dont un chiffre sans gardien
+- la règle d'entrée du scaffold, et son domaine de validité
+
 ## [2.2.2] - 2026-08-31
 
 ### Corrigé
