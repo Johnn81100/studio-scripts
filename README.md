@@ -242,6 +242,32 @@ donc `--web`/`--mobile` et `--github`/`--gitlab` restent obligatoires.
 > moitié construit, lance la simulation, et compare. Un octet de différence et la
 > suite échoue.
 
+### Mesurer la part de chaque modèle : `part-modeles.ps1`
+
+Script PowerShell, indépendant de `init-project.sh`. Il lit l'usage de Claude
+Code via `ccusage` et répartit tokens et coût par modèle.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File part-modeles.ps1 -Depuis 20260929
+```
+
+```text
+Usage Claude Code depuis 20260929
+
+Modele Tokens      Part Cout ($) PrixManquant
+------ ------      ---- -------- ------------
+opus   134 587 130 98 %    78,86        False
+sonnet 3 062 807   2 %      1,99        False
+```
+
+`-Depuis` attend une date au format `AAAAMMJJ`. La colonne `PrixManquant`
+signale qu'un modèle n'avait pas de tarif connu : le coût affiché est alors
+incomplet.
+
+Il répond à une question simple : où part réellement le budget. La délégation
+à des sous-agents `sonnet` ne déplace presque rien tant que la session
+principale, elle, tourne sur Opus.
+
 ## Ce que ça fait
 
 Crée la structure à la racine du projet :
