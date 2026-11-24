@@ -1,0 +1,18 @@
+# Signaux de décision structurante propres à ce projet.
+#
+# .ci/check-adr.sh refuse un « Non » quand le diff touche une dépendance, le
+# schéma de données, ou crée un module. Ses motifs par défaut couvrent déjà
+# les stacks courantes (Node, Flutter, PHP, Python, Go, Rust, Java, Ruby,
+# .NET, Prisma, Django, Rails, Alembic, Liquibase...).
+#
+# Ce fichier sert le jour où la stack choisie range ses fichiers ailleurs.
+# Une ligne par motif, ajouté aux défauts, jamais à leur place :
+#
+#   dependance <regex ERE sur le chemin>
+#   schema     <regex ERE sur le chemin>
+#   module     <dossier racine dont chaque sous-dossier est un module>
+#
+# Exemples :
+#   dependance ^backend/deps\.edn$
+#   schema     ^supabase/migrations/
+#   module     features

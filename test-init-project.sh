@@ -533,7 +533,7 @@ fresh git-commit && bash "$SCRIPT" --web --github >/dev/null 2>&1
 if git ls-files | grep -qx 'design/maquettes/.gitkeep'; then ok "design/maquettes/ commité via .gitkeep"; else ko ".gitkeep absent du commit"; fi
 if git ls-files | grep -q '.claude/settings.json'; then ok "settings.json commité"; else ko "settings.json non commité"; fi
 if git ls-files | grep -qx 'CHANGELOG.md'; then ok "CHANGELOG.md commité"; else ko "CHANGELOG.md non commité"; fi
-check "commit initial : 18 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "18"
+check "commit initial : 20 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "20"
 
 # Les modèles supposent main (check-changelog.sh, docs/README.md). Sans
 # branche précisée, git init suit init.defaultBranch, et à défaut master : le
@@ -561,7 +561,7 @@ echo "CLE=valeur-bidon" > .env; echo "brouillon" > notes.txt
 mkdir -p src && echo "x" > src/vieux.js
 bash "$SCRIPT" --web --github >/dev/null 2>&1
 if git ls-files | grep -qE '\.env|notes\.txt|vieux\.js'; then ko "fichier étranger commité"; else ok "aucun fichier étranger commité"; fi
-check "commit ciblé : 18 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "18"
+check "commit ciblé : 20 fichiers" "$(git ls-files | wc -l | tr -d ' ')" "20"
 
 fresh git-gitignore-pre && printf 'node_modules/\n' > .gitignore
 bash "$SCRIPT" --web --github >/dev/null 2>&1
@@ -630,6 +630,7 @@ fresh chg-gitlab && bash "$SCRIPT" --web --gitlab >/dev/null 2>&1
 if [ -f .ci/check-changelog.sh ]; then ok "--gitlab : .ci/check-changelog.sh créé"; else ko ".ci/check-changelog.sh manquant"; fi
 if [ -f .gitlab/merge_request_templates/Default.md ]; then ok "--gitlab : template MR créé"; else ko "template MR manquant"; fi
 if [ -f .gitlab-ci.yml ]; then ok "--gitlab : .gitlab-ci.yml créé"; else ko ".gitlab-ci.yml manquant"; fi
+if grep -q "check-adr.sh" .gitlab-ci.yml; then ok "gitlab-ci : job ADR"; else ko "gitlab-ci sans job ADR"; fi
 if [ ! -d .github ]; then ok "--gitlab : aucun .github/"; else ko "--gitlab : .github/ créé à tort"; fi
 if grep -q "GIT_DEPTH: 0" .gitlab-ci.yml; then ok "gitlab-ci : GIT_DEPTH 0"; else ko "GIT_DEPTH manquant, clone superficiel"; fi
 if grep -q "merge_request_event" .gitlab-ci.yml; then ok "gitlab-ci : limité aux MR"; else ko "règle merge_request_event absente"; fi
@@ -655,6 +656,91 @@ printf '\n- Nouvelle entrée\n' >> CHANGELOG.md
 git add CHANGELOG.md && git commit -qm "docs: avec changelog"
 bash .ci/check-changelog.sh "$BR" >/dev/null 2>&1
 check "check-changelog : passe avec entrée" "$?" "0"
+
+# --- check-adr.sh, en conditions réelles -------------------------------------
+# Les trois réponses possibles à la question du template, plus le « Oui »
+# honoré. Sans ces cas, une regex trop large ou trop stricte passerait.
+fresh adr-ci && bash "$SCRIPT" --web --github >/dev/null 2>&1
+if [ -f .ci/check-adr.sh ]; then ok "check-adr.sh créé"; else ko "check-adr.sh manquant"; fi
+# Une consigne ne se teste pas dans son effet, seulement dans sa présence :
+# ce cas garde qu'elle arrive dans le projet généré, au bon moment.
+if grep -q "^| Avant d'ouvrir une PR | proposer à l'humain Oui ou Non" AGENTS.md; then ok "AGENTS.md : Oui/Non proposé avant la PR"; else ko "consigne Oui/Non absente d'AGENTS.md"; fi
+if grep -q "check-adr.sh" .github/workflows/changelog.yml; then ok "workflow : étape ADR"; else ko "workflow sans étape ADR"; fi
+if grep -q "edited" .github/workflows/changelog.yml; then ok "workflow : relancé quand la description change"; else ko "workflow aveugle aux cases cochées après coup"; fi
+BR=$(git branch --show-current)
+git checkout -q -b feat/adr
+echo "x" > app.js && git add app.js && git commit -qm "feat: sans adr"
+PR_BODY="rien" bash .ci/check-adr.sh "$BR" >/dev/null 2>&1
+check "check-adr : échoue sans réponse" "$?" "1"
+PR_BODY=$'- [x] Non\n- [x] Oui, un ADR' bash .ci/check-adr.sh "$BR" >/dev/null 2>&1
+check "check-adr : échoue avec deux réponses" "$?" "1"
+PR_BODY=$'- [x] Non\r\n- [ ] Oui, un ADR' bash .ci/check-adr.sh "$BR" >/dev/null 2>&1
+check "check-adr : Non passe, CRLF compris" "$?" "0"
+PR_BODY=$'- [ ] Non\n- [X] Oui, un ADR' bash .ci/check-adr.sh "$BR" >/dev/null 2>&1
+check "check-adr : Oui sans ADR échoue" "$?" "1"
+bash docs/adr/nouvel-adr.sh "Utiliser Postgres" >/dev/null 2>&1
+git add docs/adr && git commit -qm "docs: adr"
+PR_BODY=$'- [ ] Non\n- [X] Oui, un ADR' bash .ci/check-adr.sh "$BR" >/dev/null 2>&1
+check "check-adr : Oui avec ADR passe" "$?" "0"
+# Retoucher un ADR existant n'en écrit pas un nouveau : « Oui » doit échouer.
+git checkout -q "$BR" && git checkout -q -b feat/adr-retouche
+echo "retouche" >> docs/adr/0001-utiliser-les-adr.md
+git commit -qam "docs: retouche adr"
+PR_BODY=$'- [ ] Non\n- [x] Oui, un ADR' bash .ci/check-adr.sh "$BR" >/dev/null 2>&1
+check "check-adr : Oui avec un ADR seulement modifié échoue" "$?" "1"
+
+# --- check-adr.sh : les signaux qui refusent un « Non » -----------------------
+# Chaque signal sur sa propre branche, pour qu'un échec désigne sa cause.
+NON=$'- [x] Non\n- [ ] Oui, un ADR'
+signal() { git checkout -q "$BR" && git checkout -q -b "$1"; }
+signal sig/deps
+echo '{"dependencies":{"x":"1"}}' > package.json && git add package.json && git commit -qm "feat: dep"
+PR_BODY="$NON" bash .ci/check-adr.sh "$BR" >/dev/null 2>&1
+check "check-adr : Non avec dépendance échoue" "$?" "1"
+PR_BODY="$NON" PR_LABELS="bug,adr-non-structurant" bash .ci/check-adr.sh "$BR" >/dev/null 2>&1
+check "check-adr : label adr-non-structurant lève le signal" "$?" "0"
+PR_BODY="$NON" PR_LABELS="adr-non-structurant-bis" bash .ci/check-adr.sh "$BR" >/dev/null 2>&1
+check "check-adr : label voisin sans effet" "$?" "1"
+signal sig/lock
+echo '{}' > package-lock.json && git add package-lock.json && git commit -qm "chore: lock"
+PR_BODY="$NON" bash .ci/check-adr.sh "$BR" >/dev/null 2>&1
+check "check-adr : fichier de verrou seul, Non passe" "$?" "0"
+signal sig/migration
+mkdir -p db/migrations && echo "create table t();" > db/migrations/001_init.sql
+git add db && git commit -qm "feat: migration"
+PR_BODY="$NON" bash .ci/check-adr.sh "$BR" >/dev/null 2>&1
+check "check-adr : Non avec migration échoue" "$?" "1"
+signal sig/module-base
+mkdir -p src/compte && echo "a" > src/compte/a.js && git add src && git commit -qm "feat: compte"
+git checkout -q -b sig/module-existant
+echo "b" > src/compte/b.js && git add src && git commit -qm "feat: compte b"
+PR_BODY="$NON" bash .ci/check-adr.sh sig/module-base >/dev/null 2>&1
+check "check-adr : fichier dans un module existant, Non passe" "$?" "0"
+mkdir -p src/paiement && echo "p" > src/paiement/p.js && git add src && git commit -qm "feat: paiement"
+PR_BODY="$NON" bash .ci/check-adr.sh sig/module-base >/dev/null 2>&1
+check "check-adr : Non avec nouveau module échoue" "$?" "1"
+
+# --- check-adr.sh : .ci/adr-signaux.txt --------------------------------------
+# Les motifs du projet s'ajoutent aux défauts. Une ligne sans motif ne doit
+# pas devenir une alternative vide qui refuserait tous les « Non ».
+if [ -f .ci/adr-signaux.txt ]; then ok "adr-signaux.txt livré"; else ko "adr-signaux.txt manquant"; fi
+if grep -qvE '^[[:space:]]*(#|$)' .ci/adr-signaux.txt; then ko "adr-signaux.txt livré avec une ligne active"; else ok "adr-signaux.txt livré sans ligne active"; fi
+signal sig/config
+mkdir -p features/panier && echo "p" > features/panier/p.dart
+echo "x" > deps.edn && git add features deps.edn && git commit -qm "feat: config"
+PR_BODY="$NON" bash .ci/check-adr.sh "$BR" >/dev/null 2>&1
+check "adr-signaux : sans config, racine et manifeste inconnus passent" "$?" "0"
+printf 'module features\r\n' > .ci/adr-signaux.txt
+PR_BODY="$NON" bash .ci/check-adr.sh "$BR" >/dev/null 2>&1
+check "adr-signaux : racine de module ajoutée, CRLF compris" "$?" "1"
+printf 'dependance ^deps\\.edn$\n' > .ci/adr-signaux.txt
+PR_BODY="$NON" bash .ci/check-adr.sh "$BR" >/dev/null 2>&1
+check "adr-signaux : motif de dépendance ajouté" "$?" "1"
+printf 'dependance\nschema\ninconnu x\n' > .ci/adr-signaux.txt
+out=$(PR_BODY="$NON" bash .ci/check-adr.sh "$BR" 2>&1); rc=$?
+check "adr-signaux : lignes sans motif ignorées" "$rc" "0"
+if echo "$out" | grep -q "type inconnu"; then ok "adr-signaux : type inconnu signalé"; else ko "type inconnu ignoré en silence"; fi
+git checkout -q .ci/adr-signaux.txt
 
 # --- merge=union, en conditions réelles --------------------------------------
 # Deux branches issues du même point qui écrivent sous [Non publié] : sans le

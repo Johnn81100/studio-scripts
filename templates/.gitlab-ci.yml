@@ -14,3 +14,17 @@ verifie:changelog:
         exit 0
       fi
       bash .ci/check-changelog.sh "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+
+# GitLab ne relance pas le pipeline quand on modifie la description : après
+# avoir coché la case, relancer le job (ou pousser un commit).
+verifie:adr:
+  stage: test
+  image: alpine:latest
+  variables:
+    GIT_DEPTH: 0
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  before_script:
+    - apk add --no-cache git bash
+  script:
+    - PR_BODY="$CI_MERGE_REQUEST_DESCRIPTION" PR_LABELS="$CI_MERGE_REQUEST_LABELS" bash .ci/check-adr.sh "$CI_MERGE_REQUEST_DIFF_BASE_SHA"

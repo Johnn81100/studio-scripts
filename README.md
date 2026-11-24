@@ -286,7 +286,9 @@ docs/
     ├── nouvel-adr.sh    - crée un ADR numéroté et l'inscrit dans l'index
     └── 0001-utiliser-les-adr.md
 .ci/
-└── check-changelog.sh  - vérifie qu'une entrée CHANGELOG accompagne la PR/MR
+├── check-changelog.sh  - vérifie qu'une entrée CHANGELOG accompagne la PR/MR
+├── check-adr.sh        - vérifie qu'une décision structurante déclarée a son ADR
+└── adr-signaux.txt     - signaux propres à la stack, livré sans ligne active
 .github/                - avec --github ; --gitlab donne .gitlab/ + .gitlab-ci.yml
 ├── pull_request_template.md
 └── workflows/changelog.yml
@@ -406,7 +408,43 @@ Seul le job CI dépend de la forge - GitHub et GitLab ne lisent pas le même fic
 
 Le script commun ramène les deux au même point avec `git merge-base` : GitHub fournit la pointe de la branche cible, qui a pu avancer depuis, GitLab fournit déjà la base de fusion.
 
-> ⚠️ **Un job rouge ne bloque rien par défaut.** Le déclarer *required status check* (GitHub, Settings › Branches) ou cocher *Pipelines must succeed* (GitLab, Settings › Merge requests). Et créer le label `skip-changelog` : sans lui, l'échappatoire prévue pour les PR de typo n'existe pas, et la première envie de contourner se soldera par une désactivation de la règle.
+### La question « Décision structurante »
+
+Le déclencheur ADR d'`AGENTS.md` a un angle mort : aucun diff ne dit qu'une décision vient d'être tranchée. Le template de PR/MR pose donc la question à chaque ouverture, avec deux cases, `Non` et `Oui, un ADR est ajouté`, et la liste des critères en commentaire.
+
+`.ci/check-adr.sh` lit la réponse dans la description, que la config CI lui passe par `PR_BODY` :
+
+| Réponse | Résultat |
+|---|---|
+| aucune case, ou les deux | échec : la question n'a pas de réponse |
+| `Non`, sans signal dans le diff | passe |
+| `Non`, alors que le diff touche une dépendance, une migration ou crée un module | échec, sauf label `adr-non-structurant` |
+| `Oui` avec un nouveau `docs/adr/NNNN-*.md` dans le diff | passe |
+| `Oui` sans nouvel ADR | échec |
+
+Les trois signaux, lus dans le diff :
+
+| Signal | Ce qui le déclenche |
+|---|---|
+| Dépendance | un manifeste modifié (`package.json`, `pubspec.yaml`, `composer.json`, `requirements*.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `pom.xml`, `build.gradle`, `Gemfile`, `*.csproj`). Les fichiers de verrou sont exclus, ils bougent à chaque réinstallation |
+| Schéma de données | un fichier sous `migration/` ou `migrations/`, un `schema.prisma`, un `.sql` |
+| Nouveau module | un dossier absent de la base sous `src/`, `lib/`, `app/`, `apps/`, `packages/` ou `modules/` |
+
+Ces motifs par défaut couvrent les stacks courantes (Node, Flutter, PHP, Python, Go, Rust, Java, Ruby, .NET, Prisma, Django, Rails, Alembic, Liquibase), parce que la stack n'est souvent pas choisie au moment du scaffold. Le jour où elle l'est et qu'un outil range ses fichiers ailleurs, `.ci/adr-signaux.txt` ajoute des motifs, une ligne par motif, sans toucher au script :
+
+```
+dependance ^backend/deps\.edn$
+schema     ^supabase/migrations/
+module     features
+```
+
+Les lignes s'ajoutent aux défauts, jamais à leur place. Une ligne sans motif est ignorée avec un avertissement, elle deviendrait sinon une alternative vide qui refuserait tous les `Non`. Le fichier est livré sans ligne active, et `AGENTS.md` porte le déclencheur « la stack est choisie ».
+
+Un signal ne prouve pas qu'une décision a été prise, il oblige à trancher. Une montée de version de dépendance déclenche le premier sans rien de structurant, d'où le label `adr-non-structurant`, à créer côté forge comme `skip-changelog`. Un `Non` coché à tort sans aucun de ces signaux passe encore, la relecture rattrape ce qui reste. Le label `skip-changelog` ne saute pas ce contrôle. Sur GitHub, le workflow se relance quand la description change (`edited`) ; GitLab ne relance rien sur une modification de description, il faut relancer le job.
+
+En local : `PR_BODY="$(cat description.md)" bash .ci/check-adr.sh main`.
+
+> ⚠️ **Un job rouge ne bloque rien par défaut.** Le déclarer *required status check* (GitHub, Settings › Branches) ou cocher *Pipelines must succeed* (GitLab, Settings › Merge requests). Et créer le label `skip-changelog` : sans lui, l'échappatoire prévue pour les PR de typo n'existe pas, et la première envie de contourner se soldera par une désactivation de la règle. Même chose pour `adr-non-structurant`, qui lève un faux positif du contrôle ADR (une montée de version de dépendance, par exemple) : GitHub, onglet Issues › Labels › New label ; GitLab, Manage › Labels › New label. Sans lui, un signal à tort n'a pas d'autre issue que cocher « Oui » sur une décision qui n'en est pas une.
 
 **`CHANGELOG.md merge=union`** est ajouté au `.gitattributes`. Deux branches qui ajoutent chacune leur entrée sous `[Non publié]` écrivent au même endroit : sans ce pilote de fusion, git s'arrête sur un conflit qui n'en est pas un. Le vrai risque n'est pas le temps perdu, c'est qu'à force de résoudre mécaniquement un conflit qu'on sait faux, une entrée finisse par disparaître.
 
@@ -523,6 +561,8 @@ Elle se vérifie sur l'inventaire complet :
 | `design/contexte.md` | déclencheur « une maquette introduit une valeur absente » |
 | `CHANGELOG.md` | déclencheur « une PR est prête », et l'objet du contrôle |
 | `.ci/check-changelog.sh` | le contrôle lui-même |
+| `.ci/check-adr.sh` | rend le déclencheur « une décision est tranchée » vérifiable à la PR |
+| `.ci/adr-signaux.txt` | adapte ce contrôle à la stack sans modifier le script |
 | `.github/` · `.gitlab/` | ce qui déclenche le contrôle, et le rappelle à l'ouverture |
 | `AGENTS.md` | porte les déclencheurs et les conventions git |
 | `CLAUDE.md` | le pont sans lequel aucun agent ne les lit |
@@ -689,7 +729,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 267 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 292 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # Sous Git Bash (Windows), forcer les vrais liens symboliques :

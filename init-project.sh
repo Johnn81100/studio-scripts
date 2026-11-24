@@ -876,6 +876,33 @@ else
   echo "   ./.ci/check-changelog.sh - déjà présent, conservé"
 fi
 
+# ----------------------------------------------------------------------------
+# .ci/check-adr.sh - la réponse à « Décision structurante » du template
+#
+# Lit la description de la PR/MR, que chaque forge expose sous un nom
+# différent : la config CI la passe dans PR_BODY. Un « Oui » coché exige un
+# nouvel ADR dans le diff ; aucune case cochée fait échouer. Un « Non » coché
+# à tort passe : aucun diff ne dit qu'une décision a été tranchée.
+# ----------------------------------------------------------------------------
+if [ ! -f ./.ci/check-adr.sh ]; then
+  rendre "$TEMPLATES/.ci/check-adr.sh" ./.ci/check-adr.sh
+  CREATED_FILES+=("./.ci/check-adr.sh")
+  echo "   ./.ci/check-adr.sh - $CREE"
+else
+  echo "   ./.ci/check-adr.sh - déjà présent, conservé"
+fi
+
+# Les signaux propres au projet. Livré sans ligne active : la stack n'est
+# souvent pas choisie au scaffold, et les défauts du script couvrent les
+# stacks courantes. Le fichier se complète le jour où elle l'est.
+if [ ! -f ./.ci/adr-signaux.txt ]; then
+  rendre "$TEMPLATES/.ci/adr-signaux.txt" ./.ci/adr-signaux.txt
+  CREATED_FILES+=("./.ci/adr-signaux.txt")
+  echo "   ./.ci/adr-signaux.txt - $CREE"
+else
+  echo "   ./.ci/adr-signaux.txt - déjà présent, conservé"
+fi
+
 if [ "$GITLAB" = true ]; then
 
 # ----------------------------------------------------------------------------
@@ -1118,6 +1145,8 @@ if [ "$WITH_DOCS" = true ]; then
   echo "   ./docs/adr/              - une décision = un fichier"
   echo "   ./CHANGELOG.md           - une entrée par PR, avant validation"
   echo "   ./.ci/check-changelog.sh - vérif CHANGELOG, lançable en local"
+  echo "   ./.ci/check-adr.sh       - vérif ADR si décision structurante"
+  echo "   ./.ci/adr-signaux.txt    - signaux propres à la stack, à compléter"
   if [ "$GITLAB" = true ]; then
     echo "   ./.gitlab/               - template MR (commité)"
     echo "   ./.gitlab-ci.yml         - job CI bloquant (commité)"

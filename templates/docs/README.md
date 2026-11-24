@@ -13,8 +13,8 @@ commités et ils travaillent.
 
 | Dossier | Pourquoi il existe |
 |---|---|
-| `.ci/` | Le script de vérification du CHANGELOG. Ce n'est pas une convention, c'est un choix de ce projet : le script est appelé à l'identique par GitHub et par GitLab, donc le loger dans le dossier de l'une l'aurait rendu inutilisable pour l'autre. |
-| `.github/` ou `.gitlab/` | Imposés par la forge, qui ne lit que ces chemins exacts : template de PR/MR, et job CI qui fait échouer la fusion si le CHANGELOG n'a pas bougé. |
+| `.ci/` | Les scripts de vérification du CHANGELOG et des ADR. Ce n'est pas une convention, c'est un choix de ce projet : le script est appelé à l'identique par GitHub et par GitLab, donc le loger dans le dossier de l'une l'aurait rendu inutilisable pour l'autre. |
+| `.github/` ou `.gitlab/` | Imposés par la forge, qui ne lit que ces chemins exacts : template de PR/MR, et job CI qui fait échouer la fusion si le CHANGELOG n'a pas bougé, ou si une décision structurante est déclarée sans ADR. |
 | `.claude/` | La configuration Claude Code du projet, plus ses skills et ses agents. |
 
 ### Deux fichiers de réglages, un seul commité

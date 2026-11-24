@@ -22,6 +22,8 @@ Proposer, pas décider. Le contenu se relit avec le client.
 | Une couche, un module ou une dépendance externe apparaît | relire `docs/architecture.md` et vérifier si une réponse déjà écrite est devenue fausse |
 | Une maquette introduit une couleur, un espacement ou un composant absent du design system | `design/contexte.md`, avant de terminer |
 | Une PR est prête | une entrée dans `CHANGELOG.md`, section `[Non publié]` |
+| La stack est choisie, ou un outil range ses dépendances, migrations ou modules hors des emplacements usuels | vérifier que `.ci/adr-signaux.txt` les couvre, sinon y ajouter la ligne |
+| Avant d'ouvrir une PR | proposer à l'humain Oui ou Non à « Décision structurante », avec la raison tirée du diff et des critères du template, et attendre sa réponse avant de cocher. Pas à la création de la branche : rien n'y est encore tranché |
 
 ## Interdits
 
