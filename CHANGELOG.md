@@ -12,6 +12,12 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 > `git log` - l'y recopier obligerait à régénérer ce fichier à chaque
 > commit, pour une information qui existe déjà.
 
+## [2.4.0] - 2026-11-24
+
+### Ajouté
+- la PR répond à « décision structurante », la CI exige l'ADR
+- part-modeles.ps1, la part de chaque modele dans l'usage Claude Code
+
 ## [2.3.0] - 2026-09-22
 
 ### Ajouté
