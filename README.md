@@ -445,6 +445,20 @@ Le tag d'abord, comme dans ce dépôt : c'est lui qui fait exister la section, e
 
 Un déploiement à chaque push sur `main` vit dans son propre workflow et ignore le tag. Un déploiement à la release se déclenche sur le tag (`on: push: tags: ['v*']`, ou `$CI_COMMIT_TAG` sur GitLab). `changelog.yml` ne réagit pas aux tags.
 
+### Passer un projet v2 au CHANGELOG engendré
+
+Le scaffold est additif : relancer `init-project` avec les mêmes flags n'ajoute que `changelog.sh`, et signale que `.ci/check-changelog.sh` est encore là. Le reste se fait à la main, dans cet ordre :
+
+1. **Décider du sort du CHANGELOG écrit à la main.** `bash changelog.sh` le remplace en entier. Soit taguer après coup les versions passées (`git tag -a vX.Y.Z <sha>`), pour qu'elles réapparaissent depuis les commits, soit accepter un historique qui commence au premier tag. Avant de taguer, `bash changelog.sh --plage $(git rev-list --max-parents=0 HEAD) HEAD` liste les commits sans type, qui n'apparaîtront pas.
+2. Supprimer `.ci/check-changelog.sh`.
+3. Remplacer `.github/workflows/changelog.yml` par le modèle de `templates/`. Sur GitLab, remplacer les seuls jobs `verifie:*` de `.gitlab-ci.yml` et ajouter `verifie:commits` : le fichier porte peut-être d'autres jobs.
+4. Template de PR/MR : remplacer la case CHANGELOG et le commentaire `skip-changelog` par ceux du modèle.
+5. `AGENTS.md` : la ligne « Une PR est prête », la ligne « Une version est à publier », les lignes « Préfixes de commit » et « Fusion » de la section Git, la section « Publier une version ».
+6. `docs/README.md` : la section « Le CHANGELOG ».
+7. `.gitattributes` : retirer `CHANGELOG.md merge=union`.
+8. Côté forge : squash imposé, message = titre de PR (voir le tableau ci-dessus), supprimer le label `skip-changelog`, garder le job en check requis.
+9. `bash changelog.sh`, puis `bash changelog.sh --verifier`, dans une PR `docs: CHANGELOG engendré`.
+
 ### La question « Décision structurante »
 
 Le déclencheur ADR d'`AGENTS.md` a un angle mort : aucun diff ne dit qu'une décision vient d'être tranchée. Le template de PR/MR pose donc la question à chaque ouverture, avec deux cases, `Non` et `Oui, un ADR est ajouté`, et la liste des critères en commentaire.
