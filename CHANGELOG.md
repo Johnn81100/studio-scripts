@@ -12,6 +12,14 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 > `git log` - l'y recopier obligerait à régénérer ce fichier à chaque
 > commit, pour une information qui existe déjà.
 
+## [3.0.0] - 2026-12-02
+
+### Ajouté
+- le CHANGELOG des projets générés s'engendre depuis les titres de PR
+
+### Documentation
+- passer un projet v2 au CHANGELOG engendré
+
 ## [2.4.0] - 2026-11-24
 
 ### Ajouté
