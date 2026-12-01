@@ -85,7 +85,6 @@ rendre() {
 CREATED_FILES=()
 CREATED_DIRS=()
 ADDED_GITIGNORE_ENTRIES=()
-ADDED_GITATTRIBUTES_ENTRIES=()
 SNAPSHOTS=()
 GIT_INITIALIZED=false
 
@@ -162,11 +161,6 @@ rollback() {
   for entry in ${ADDED_GITIGNORE_ENTRIES[@]+"${ADDED_GITIGNORE_ENTRIES[@]}"}; do
     remove_entry ./.gitignore "$entry"
     echo "   .gitignore - $entry retiré"
-  done
-
-  for entry in ${ADDED_GITATTRIBUTES_ENTRIES[@]+"${ADDED_GITATTRIBUTES_ENTRIES[@]}"}; do
-    remove_entry ./.gitattributes "$entry"
-    echo "   .gitattributes - $entry retiré"
   done
 
   for s in ${SNAPSHOTS[@]+"${SNAPSHOTS[@]}"}; do
@@ -815,9 +809,14 @@ fi
 # ----------------------------------------------------------------------------
 # CHANGELOG.md - historique des versions, format Keep a Changelog + SemVer
 #
-# Différent de git log : celui-ci est écrit pour un lecteur qui ne va pas
-# dérouler l'historique commit par commit - un jury de certification, un
-# client. Une entrée par version ou par étape significative, pas par commit.
+# Engendré par changelog.sh, jamais écrit à la main : une ligne par PR
+# fusionnée en squash, dont le titre est rédigé pour le lecteur qui ne
+# déroulera pas l'historique - un jury de certification, un client. Seules
+# les versions taguées y figurent.
+#
+# Le modèle est la sortie exacte de changelog.sh sans aucun tag : le contrôle
+# CI passe dès le commit initial, sans régénération.
+#
 # Racine du projet, pas docs/ : c'est la convention Keep a Changelog, et
 # GitHub/GitLab l'affichent automatiquement à cet emplacement.
 # ----------------------------------------------------------------------------
@@ -829,19 +828,39 @@ else
   echo "   ./CHANGELOG.md - déjà présent, conservé"
 fi
 
+# ----------------------------------------------------------------------------
+# changelog.sh - engendre CHANGELOG.md, et contrôle les types de commit
+#
+# Copié, pas appelé depuis ce dépôt : la CI du projet n'y a pas accès, et le
+# projet vit sa vie. Le modèle est identique octet pour octet au changelog.sh
+# de ce dépôt, un test y veille.
+#
+# À la racine et non dans .ci/ : c'est une commande humaine, lancée à chaque
+# version publiée, et l'en-tête du CHANGELOG qu'il écrit la nomme ainsi.
+# Appelé via `bash`, jamais par son bit exécutable : celui-ci ne survit pas
+# à un clone depuis Windows, où core.fileMode est désactivé.
+# ----------------------------------------------------------------------------
+if [ ! -f ./changelog.sh ]; then
+  rendre "$TEMPLATES/changelog.sh" ./changelog.sh
+  CREATED_FILES+=("./changelog.sh")
+  echo "   ./changelog.sh - $CREE"
+else
+  echo "   ./changelog.sh - déjà présent, conservé"
+fi
+
 fi  # fin WITH_DOCS
 
 # ============================================================================
-# Protection du CHANGELOG - trois fichiers, deux forges
+# Protection du CHANGELOG - contrôles CI, deux forges
 #
-# Le CHANGELOG est écrit à la main : c'est un livrable relu par un humain
-# (jury, client), pas un journal de commits. Rien ne le génère, donc rien ne
-# garantit qu'il soit à jour - d'où ces trois fichiers :
+# Le CHANGELOG s'engendre depuis les titres de PR. Rien n'y entre si le titre
+# n'a pas de type connu : changelog.sh ignore ce type en silence. D'où :
 #
-#   .ci/check-changelog.sh  -> la logique, commune aux deux forges et
-#                              lançable en local avant de pousser
-#   template PR/MR          -> rappelle au bon moment
-#   config CI               -> fait échouer la fusion si l'entrée manque
+#   changelog.sh --verifier -> le fichier commité correspond à l'historique
+#   changelog.sh --titre    -> le titre de la PR/MR a un type connu
+#   changelog.sh --plage    -> les commits arrivés sur main aussi (filet)
+#   template PR/MR          -> rappelle que le titre devient la ligne
+#   config CI               -> lance ces contrôles et celui des ADR
 #
 # Seule la config CI est spécifique à la forge : GitHub et GitLab ne lisent
 # pas le même fichier et n'exposent pas les mêmes variables. D'où --gitlab.
@@ -854,26 +873,6 @@ if [ "$WITH_DOCS" = true ]; then
 if [ ! -d "./.ci" ]; then
   if [ "$SIMULER" = false ]; then mkdir -p "./.ci"; fi
   CREATED_DIRS+=("./.ci")
-fi
-
-# ----------------------------------------------------------------------------
-# .ci/check-changelog.sh - la vérification elle-même
-#
-# git merge-base plutôt que la comparaison directe : GitHub fournit la pointe
-# de la branche cible, qui a pu avancer depuis le départ de la branche, et
-# comparer à elle ferait apparaître le travail des autres. GitLab fournit
-# déjà la base de fusion. merge-base ramène les deux au même point - appelé
-# sur une base de fusion, il la renvoie inchangée.
-#
-# Appelé via `bash`, jamais par son bit exécutable : celui-ci ne survit pas
-# à un clone depuis Windows, où core.fileMode est désactivé.
-# ----------------------------------------------------------------------------
-if [ ! -f ./.ci/check-changelog.sh ]; then
-  rendre "$TEMPLATES/.ci/check-changelog.sh" ./.ci/check-changelog.sh
-  CREATED_FILES+=("./.ci/check-changelog.sh")
-  echo "   ./.ci/check-changelog.sh - $CREE"
-else
-  echo "   ./.ci/check-changelog.sh - déjà présent, conservé"
 fi
 
 # ----------------------------------------------------------------------------
@@ -933,14 +932,14 @@ fi
 
 # ----------------------------------------------------------------------------
 # GIT_DEPTH: 0 est obligatoire - GitLab clone en superficiel (50 commits par
-# défaut) et la base de fusion serait absente du clone.
+# défaut) : ni les tags ni la base de fusion ne seraient dans le clone.
 #
-# La règle merge_request_event l'est tout autant : hors contexte MR, la
-# variable de base de fusion est vide et la comparaison porte sur n'importe
-# quoi.
+# La règle merge_request_event l'est tout autant pour les jobs de MR : hors
+# contexte MR, le titre et la base de fusion sont vides. Le job des commits,
+# lui, ne tourne que sur la branche par défaut.
 #
-# Le job seul ne bloque rien : cocher « Pipelines must succeed » dans
-# Settings > Merge requests > Merge checks.
+# Les jobs seuls ne bloquent rien : cocher « Pipelines must succeed » dans
+# Settings > Merge requests > Merge checks, et imposer le squash.
 # ----------------------------------------------------------------------------
 if [ ! -f ./.gitlab-ci.yml ]; then
   rendre "$TEMPLATES/.gitlab-ci.yml" ./.gitlab-ci.yml
@@ -978,11 +977,12 @@ else
 fi
 
 # ----------------------------------------------------------------------------
-# fetch-depth: 0 est obligatoire - sans l'historique complet, la base de
-# fusion n'est pas dans le clone et la comparaison échoue.
+# fetch-depth: 0 est obligatoire - sans l'historique complet, ni les tags ni
+# la base de fusion ne sont dans le clone, et les comparaisons échouent.
 #
 # Le job seul ne bloque rien : le déclarer « required » dans
-# Settings > Branches > règle de protection.
+# Settings > Branches > règle de protection, et n'autoriser que le squash,
+# message par défaut « Pull request title ».
 # ----------------------------------------------------------------------------
 if [ ! -f ./.github/workflows/changelog.yml ]; then
   rendre "$TEMPLATES/.github/workflows/changelog.yml" ./.github/workflows/changelog.yml
@@ -1065,31 +1065,10 @@ if [ ! -f ./.gitattributes ]; then
   echo "   .gitattributes - $CREE (eol=lf)"
 fi
 
-# ----------------------------------------------------------------------------
-# CHANGELOG.md merge=union - fusionner en empilant plutôt qu'en conflitant
-#
-# Deux branches qui ajoutent chacune leur entrée sous [Non publié] écrivent
-# au même endroit : git s'arrête et demande d'arbitrer. Or il n'y a rien à
-# arbitrer - sur une liste d'ajouts, la bonne réponse est toujours « garder
-# les deux ». Le vrai risque n'est pas le temps perdu, c'est qu'à force de
-# résoudre un conflit qu'on sait faux, une entrée finisse par disparaître.
-#
-# merge=union dit à git que, pour ce fichier, fusionner veut dire empiler.
-# Contrepartie assumée : ce pilote ne conflite jamais, donc deux réécritures
-# de la même ligne s'empilent en silence. Sur une liste c'est rare et bénin ;
-# sur du code ce serait du code dupliqué sans alerte - d'où la portée ciblée
-# sur ce seul fichier.
-#
-# Le .gitattributes étant versionné, la règle s'applique à tous les clones
-# sans configuration locale, contrairement à un pilote de fusion maison.
-# ----------------------------------------------------------------------------
-if [ "$WITH_DOCS" = true ]; then
-  if [ ! -f ./.gitattributes ] || ! grep -qxF 'CHANGELOG.md merge=union' ./.gitattributes; then
-    if [ "$SIMULER" = false ]; then echo 'CHANGELOG.md merge=union' >> ./.gitattributes; fi
-    ADDED_GITATTRIBUTES_ENTRIES+=("CHANGELOG.md merge=union")
-    echo "   .gitattributes - CHANGELOG.md merge=union $AJOUTE"
-  fi
-fi
+# Pas de `CHANGELOG.md merge=union` : il servait aux entrées écrites à la
+# main sous [Non publié] par deux branches à la fois. Un CHANGELOG engendré
+# ne bouge qu'à la régénération ; deux régénérations concurrentes doivent
+# conflitter et se refaire, pas s'empiler en silence.
 
 # ----------------------------------------------------------------------------
 # .gitignore
@@ -1143,8 +1122,8 @@ if [ "$WITH_DOCS" = true ]; then
   echo "   ./docs/architecture.md   - les six piliers, à remplir au démarrage"
   echo "   ./docs/security/owasp.md - checklist, à remplir feature par feature"
   echo "   ./docs/adr/              - une décision = un fichier"
-  echo "   ./CHANGELOG.md           - une entrée par PR, avant validation"
-  echo "   ./.ci/check-changelog.sh - vérif CHANGELOG, lançable en local"
+  echo "   ./CHANGELOG.md           - engendré, une ligne par titre de PR"
+  echo "   ./changelog.sh           - le régénère à chaque version taguée"
   echo "   ./.ci/check-adr.sh       - vérif ADR si décision structurante"
   echo "   ./.ci/adr-signaux.txt    - signaux propres à la stack, à compléter"
   if [ "$GITLAB" = true ]; then
@@ -1185,7 +1164,7 @@ else
   # arme GIT_INITIALIZED, dont le rollback fait `rm -rf ./.git`.
   if [ ! -e ./.git ]; then
     # Branche nommée explicitement : les modèles supposent main
-    # (check-changelog.sh, docs/README.md). Sans elle, git suit
+    # (le workflow GitHub, AGENTS.md). Sans elle, git suit
     # init.defaultBranch, et à défaut master : le projet naissait sur une
     # branche que sa propre doc ne nomme pas.
     #
@@ -1215,9 +1194,6 @@ else
     if [ "${#ADDED_GITIGNORE_ENTRIES[@]}" -gt 0 ] && [ -f ./.gitignore ]; then
       TO_ADD+=("./.gitignore")
     fi
-    if [ "${#ADDED_GITATTRIBUTES_ENTRIES[@]}" -gt 0 ] && [ -f ./.gitattributes ]; then
-      TO_ADD+=("./.gitattributes")
-    fi
 
     # Un .gitignore préexistant peut couvrir un fichier qu'on vient de créer
     # (ex. une ligne `.claude/`). `git add` sur un chemin ignoré échoue -
@@ -1244,6 +1220,19 @@ else
   else
     echo "   git - repo déjà existant, rien à faire"
   fi
+fi
+
+# Un projet né avant la v3 tient son CHANGELOG à la main, contrôlé par
+# .ci/check-changelog.sh. La relance est additive : elle pose changelog.sh à
+# côté sans rien retirer, et les deux dispositifs se contredisent. Le script
+# ne migre pas un fichier qu'il n'a pas le droit de réécrire, il le dit -
+# en simulation comme en vrai, puisque c'est là qu'on regarde avant d'agir.
+if [ -f ./.ci/check-changelog.sh ]; then
+  echo ""
+  echo "⚠️  .ci/check-changelog.sh est présent : ce projet tient son CHANGELOG"
+  echo "   à la main (init-project v2). La relance n'en retire rien. Pour passer"
+  echo "   au CHANGELOG engendré, suivre « Passer un projet v2 au CHANGELOG"
+  echo "   engendré » dans le README d'init-project."
 fi
 
 echo ""

@@ -13,8 +13,8 @@ commités et ils travaillent.
 
 | Dossier | Pourquoi il existe |
 |---|---|
-| `.ci/` | Les scripts de vérification du CHANGELOG et des ADR. Ce n'est pas une convention, c'est un choix de ce projet : le script est appelé à l'identique par GitHub et par GitLab, donc le loger dans le dossier de l'une l'aurait rendu inutilisable pour l'autre. |
-| `.github/` ou `.gitlab/` | Imposés par la forge, qui ne lit que ces chemins exacts : template de PR/MR, et job CI qui fait échouer la fusion si le CHANGELOG n'a pas bougé, ou si une décision structurante est déclarée sans ADR. |
+| `.ci/` | Le script de vérification des ADR et ses signaux. Ce n'est pas une convention, c'est un choix de ce projet : le script est appelé à l'identique par GitHub et par GitLab, donc le loger dans le dossier de l'une l'aurait rendu inutilisable pour l'autre. |
+| `.github/` ou `.gitlab/` | Imposés par la forge, qui ne lit que ces chemins exacts : template de PR/MR, et job CI qui fait échouer la fusion si le titre n'a pas de type connu, si `CHANGELOG.md` ne correspond plus à l'historique, ou si une décision structurante est déclarée sans ADR. |
 | `.claude/` | La configuration Claude Code du projet, plus ses skills et ses agents. |
 
 ### Deux fichiers de réglages, un seul commité
@@ -27,13 +27,18 @@ Le second, `settings.local.json`, est ignoré par git. C'est le tien, et **c'est
 
 Aucun secret dans l'un ni dans l'autre : ni jeton, ni clé, ni chaîne de connexion. Ils vont dans les variables d'environnement.
 
-La vérification se lance aussi à la main, avant de pousser :
+## Le CHANGELOG
+
+`CHANGELOG.md` ne s'écrit pas à la main : `changelog.sh`, à la racine, le
+reconstruit depuis les commits de `main`, une ligne par PR fusionnée en
+squash, pour les seules versions taguées. Le titre de la PR est donc la
+ligne du CHANGELOG. Les mêmes contrôles que la CI se lancent à la main :
 
 ```bash
-bash .ci/check-changelog.sh main
+bash changelog.sh --titre "feat: export CSV des commandes"
+bash changelog.sh --verifier
 ```
 
-Pour une PR qui ne mérite pas d'entrée — typo, refacto sans effet visible — le
-job se saute avec le label `skip-changelog`.
+Publier une version : voir la section du même nom dans `AGENTS.md`.
 
 Créé le {{DATE}}

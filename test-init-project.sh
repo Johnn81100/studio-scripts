@@ -468,13 +468,14 @@ if grep -q "^## 1. Fiabilité" docs/architecture.md; then ok "6 piliers : prése
 check "6 piliers exactement" "$(grep -c '^## [0-9]\.' docs/architecture.md)" "6"
 check "OWASP : 10 lignes de tableau" "$(grep -c '^| A[0-9]' docs/security/owasp.md)" "10"
 if grep -q "Keep a Changelog" CHANGELOG.md; then ok "CHANGELOG.md : format Keep a Changelog"; else ko "CHANGELOG.md : format absent"; fi
-if grep -q "\[Non publié\]" CHANGELOG.md; then ok "CHANGELOG.md : section Non publié"; else ko "CHANGELOG.md : section manquante"; fi
+if grep -q "Aucune version publiée" CHANGELOG.md; then ok "CHANGELOG.md : aucune version publiée au départ"; else ko "CHANGELOG.md : contenu de départ inattendu"; fi
+if grep -q "\[Non publié\]" CHANGELOG.md; then ko "CHANGELOG.md : section Non publié, modèle manuel"; else ok "CHANGELOG.md : pas de section Non publié"; fi
 if grep -q "0001-utiliser-les-adr.md" docs/adr/README.md; then ok "index ADR : lien vers 0001"; else ko "index ADR incomplet"; fi
 # Les dossiers en point sont invisibles à un `ls` : leur raison d'être doit
 # être écrite quelque part dans le projet, pas seulement dans la sortie du
 # script, qui disparaît au premier scroll.
 if grep -q '`.ci/`' docs/README.md; then ok "docs/README.md explique .ci/"; else ko ".ci/ non documenté dans le projet généré"; fi
-if grep -q 'skip-changelog' docs/README.md; then ok "docs/README.md donne l'échappatoire skip-changelog"; else ko "skip-changelog non documenté"; fi
+if grep -q 'changelog.sh --titre' docs/README.md; then ok "docs/README.md montre le contrôle du titre en local"; else ko "contrôle du titre non documenté"; fi
 # Le fichier de réglages commité arrive vide : sans explication, il passe pour
 # un placeholder. Ce qu'il faut dire, c'est que le fichier .local est ignoré
 # par git et que c'est là qu'atterrit une permission accordée à la volée -
@@ -615,20 +616,37 @@ echo " 10. PROTECTION DU CHANGELOG"
 echo "════════════════════════════════════════════════════════"
 
 # --- GitHub, le défaut -------------------------------------------------------
-fresh chg-github && bash "$SCRIPT" --web --github >/dev/null 2>&1
-if [ -f .ci/check-changelog.sh ]; then ok "--web --github : .ci/check-changelog.sh créé"; else ko ".ci/check-changelog.sh manquant"; fi
+fresh chg-github && out=$(bash "$SCRIPT" --web --github 2>&1)
+WF=.github/workflows/changelog.yml
+if [ -f changelog.sh ]; then ok "--web --github : changelog.sh créé à la racine"; else ko "changelog.sh manquant"; fi
+if [ ! -e .ci/check-changelog.sh ]; then ok "--web --github : plus de .ci/check-changelog.sh"; else ko ".ci/check-changelog.sh encore généré"; fi
 if [ -f .github/pull_request_template.md ]; then ok "--web --github : template PR créé"; else ko "template PR manquant"; fi
-if [ -f .github/workflows/changelog.yml ]; then ok "--web --github : workflow créé"; else ko "workflow manquant"; fi
+if [ -f "$WF" ]; then ok "--web --github : workflow créé"; else ko "workflow manquant"; fi
 if [ ! -d .gitlab ]; then ok "--web --github : aucun .gitlab/"; else ko "--web --github : .gitlab/ créé à tort"; fi
 if [ ! -f .gitlab-ci.yml ]; then ok "--web --github : aucun .gitlab-ci.yml"; else ko "--web --github : .gitlab-ci.yml créé à tort"; fi
-if grep -q "fetch-depth: 0" .github/workflows/changelog.yml; then ok "workflow : fetch-depth 0"; else ko "fetch-depth manquant, base de fusion absente du clone"; fi
-if grep -q "skip-changelog" .github/workflows/changelog.yml; then ok "workflow : échappatoire skip-changelog"; else ko "échappatoire absente"; fi
-if grep -qxF 'CHANGELOG.md merge=union' .gitattributes; then ok "--web --github : merge=union déclaré"; else ko "merge=union absent"; fi
+if grep -q "fetch-depth: 0" "$WF"; then ok "workflow : fetch-depth 0"; else ko "fetch-depth manquant, tags et base de fusion absents du clone"; fi
+if grep -qF 'bash changelog.sh --verifier' "$WF"; then ok "workflow : CHANGELOG comparé à l'historique"; else ko "workflow sans --verifier"; fi
+# Le titre est écrit par l'auteur de la PR : il passe par l'environnement,
+# jamais par une interpolation ${{ }} dans la commande, qui l'exécuterait.
+if grep -qF 'PR_TITLE: ${{ github.event.pull_request.title }}' "$WF" && grep -qF -- '--titre "$PR_TITLE"' "$WF"; then ok "workflow : titre contrôlé, passé par env"; else ko "workflow : contrôle du titre absent"; fi
+if grep -qE 'run:.*github\.event\.pull_request\.title' "$WF"; then ko "workflow : titre interpolé dans run:"; else ok "workflow : titre jamais interpolé dans run:"; fi
+if grep -qF -- '--plage "$AVANT" "$APRES"' "$WF" && grep -qF 'branches: [main]' "$WF"; then ok "workflow : filet sur les commits poussés sur main"; else ko "workflow : commits de main non contrôlés"; fi
+if grep -rq "skip-changelog" .github docs AGENTS.md; then ko "skip-changelog encore mentionné"; else ok "aucune mention de skip-changelog"; fi
+if grep -qF 'merge=union' .gitattributes; then ko "--web --github : merge=union encore déclaré"; else ok "--web --github : aucun merge=union"; fi
+if grep -q '^| Fusion | Squash uniquement' AGENTS.md; then ok "AGENTS.md : fusion en squash"; else ko "AGENTS.md : stratégie de fusion absente"; fi
+if grep -q '^## Publier une version' AGENTS.md; then ok "AGENTS.md : procédure de release"; else ko "AGENTS.md : procédure de release absente"; fi
+if grep -q 'Titre de la PR au format `type: sujet`' .github/pull_request_template.md; then ok "template PR : le titre est la ligne du CHANGELOG"; else ko "template PR : rappel du titre absent"; fi
+if echo "$out" | grep -q "tient son CHANGELOG"; then ko "projet neuf : avertissement v2 à tort"; else ok "projet neuf : aucun avertissement v2"; fi
 
 # --- GitLab ------------------------------------------------------------------
 fresh chg-gitlab && bash "$SCRIPT" --web --gitlab >/dev/null 2>&1
-if [ -f .ci/check-changelog.sh ]; then ok "--gitlab : .ci/check-changelog.sh créé"; else ko ".ci/check-changelog.sh manquant"; fi
+if [ -f changelog.sh ]; then ok "--gitlab : changelog.sh créé"; else ko "changelog.sh manquant"; fi
+if [ ! -e .ci/check-changelog.sh ]; then ok "--gitlab : plus de .ci/check-changelog.sh"; else ko ".ci/check-changelog.sh encore généré"; fi
 if [ -f .gitlab/merge_request_templates/Default.md ]; then ok "--gitlab : template MR créé"; else ko "template MR manquant"; fi
+if grep -qF -- '--titre "$CI_MERGE_REQUEST_TITLE"' .gitlab-ci.yml; then ok "gitlab-ci : titre de MR contrôlé"; else ko "gitlab-ci : titre non contrôlé"; fi
+if grep -qF -- '--plage "$CI_COMMIT_BEFORE_SHA" "$CI_COMMIT_SHA"' .gitlab-ci.yml && grep -qF '$CI_DEFAULT_BRANCH' .gitlab-ci.yml; then ok "gitlab-ci : filet sur la branche par défaut"; else ko "gitlab-ci : commits poussés non contrôlés"; fi
+if grep -q 'Titre de la MR au format `type: sujet`' .gitlab/merge_request_templates/Default.md; then ok "template MR : le titre est la ligne du CHANGELOG"; else ko "template MR : rappel du titre absent"; fi
+if grep -rq "skip-changelog" .gitlab .gitlab-ci.yml; then ko "gitlab : skip-changelog encore mentionné"; else ok "gitlab : aucune mention de skip-changelog"; fi
 if [ -f .gitlab-ci.yml ]; then ok "--gitlab : .gitlab-ci.yml créé"; else ko ".gitlab-ci.yml manquant"; fi
 if grep -q "check-adr.sh" .gitlab-ci.yml; then ok "gitlab-ci : job ADR"; else ko "gitlab-ci sans job ADR"; fi
 if [ ! -d .github ]; then ok "--gitlab : aucun .github/"; else ko "--gitlab : .github/ créé à tort"; fi
@@ -640,22 +658,76 @@ fresh chg-nodocs && out=$(bash "$SCRIPT" --no-docs --gitlab 2>&1)
 if [ ! -d .ci ]; then ok "--no-docs : aucun .ci/"; else ko "--no-docs : .ci/ créé quand même"; fi
 if [ ! -d .github ]; then ok "--no-docs : aucun .github/"; else ko "--no-docs : .github/ créé quand même"; fi
 if [ ! -d .gitlab ]; then ok "--no-docs : aucun .gitlab/"; else ko "--no-docs : .gitlab/ créé quand même"; fi
-if grep -qxF 'CHANGELOG.md merge=union' .gitattributes; then ko "--no-docs : merge=union sur un fichier absent"; else ok "--no-docs : aucun merge=union"; fi
+if [ ! -e changelog.sh ]; then ok "--no-docs : aucun changelog.sh"; else ko "--no-docs : changelog.sh créé sans CHANGELOG"; fi
 if echo "$out" | grep -q -- "--github/--gitlab sans effet"; then ok "--gitlab sans docs : signalé"; else ko "combinaison ignorée en silence"; fi
 
-# --- check-changelog.sh, en conditions réelles -------------------------------
+# --- changelog.sh, en conditions réelles -------------------------------------
 # Le script est le seul élément commun aux deux forges : s'il est faux, les
 # deux CI le sont. Testé dans les deux sens plutôt que sur sa seule présence.
 fresh chg-fonctionnel && bash "$SCRIPT" --web --github >/dev/null 2>&1
+if cmp -s changelog.sh "$DEPOT/changelog.sh"; then ok "changelog.sh généré identique à celui du dépôt"; else ko "changelog.sh généré diverge de celui du dépôt"; fi
+bash changelog.sh --verifier >/dev/null 2>&1
+check "projet neuf : CHANGELOG.md à jour sans régénération" "$?" "0"
+
+# Le titre de PR devient la ligne du CHANGELOG : un type inconnu l'y ferait
+# disparaître sans bruit, d'où un refus à l'ouverture de la PR.
+for t in "feat: export CSV" "fix(api): délai" "feat(api)!: nouveau contrat" "release: 1.0.0" "init: structure"; do
+  bash changelog.sh --titre "$t" >/dev/null 2>&1
+  check "--titre accepte « $t »" "$?" "0"
+done
+for t in "Ajouter un export" "Feat: export" "feat:export" "feat: " "" "wip"; do
+  bash changelog.sh --titre "$t" >/dev/null 2>&1
+  check "--titre refuse « $t »" "$?" "1"
+done
+
+# --plage : le filet après fusion, sur les commits qu'une poussée apporte.
+AVANT=$(git rev-parse HEAD)
+echo "x" > app.js && git add app.js && git commit -qm "feat: export CSV"
+bash changelog.sh --plage "$AVANT" HEAD >/dev/null 2>&1
+check "--plage : commits typés acceptés" "$?" "0"
+echo "y" > b.js && git add b.js && git commit -qm "Ajouter b"
+out=$(bash changelog.sh --plage "$AVANT" HEAD 2>&1); rc=$?
+check "--plage : un commit sans type refuse la plage" "$rc" "1"
+if echo "$out" | grep -q "Ajouter b"; then ok "--plage : le commit fautif est nommé"; else ko "--plage : commit fautif non nommé"; fi
+# Première poussée d'une branche : le SHA « avant » est nul, seul le dernier
+# commit est contrôlé.
+bash changelog.sh --plage 0000000000000000000000000000000000000000 HEAD >/dev/null 2>&1
+check "--plage : SHA nul, dernier commit contrôlé" "$?" "1"
+echo "z" > c.js && git add c.js && git commit -qm "fix: c"
+bash changelog.sh --plage 0000000000000000000000000000000000000000 HEAD >/dev/null 2>&1
+check "--plage : SHA nul, dernier commit typé accepté" "$?" "0"
+
+# Fusion en squash : les commits de branche disparaissent, le titre reste.
 BR=$(git branch --show-current)
-git checkout -q -b feat/test
-echo "x" > app.js && git add app.js && git commit -qm "feat: sans changelog"
-bash .ci/check-changelog.sh "$BR" >/dev/null 2>&1
-check "check-changelog : échoue sans entrée" "$?" "1"
-printf '\n- Nouvelle entrée\n' >> CHANGELOG.md
-git add CHANGELOG.md && git commit -qm "docs: avec changelog"
-bash .ci/check-changelog.sh "$BR" >/dev/null 2>&1
-check "check-changelog : passe avec entrée" "$?" "0"
+git checkout -q -b feat/panier
+echo "1" > panier.js && git add panier.js && git commit -qm "wip"
+echo "2" >> panier.js && git commit -qam "wip encore"
+git checkout -q "$BR" && git merge -q --squash feat/panier >/dev/null 2>&1
+git commit -qm "feat: panier persistant (#3)"
+
+# Release : le tag rend le fichier périmé, une régénération le remet à jour,
+# et le commit de régénération ne s'inscrit pas lui-même.
+git tag v0.1.0
+bash changelog.sh --verifier >/dev/null 2>&1
+check "release : le tag rend le CHANGELOG périmé" "$?" "1"
+bash changelog.sh >/dev/null 2>&1
+if grep -q '^## \[0.1.0\] - ' CHANGELOG.md; then ok "release : section 0.1.0 engendrée"; else ko "release : section absente"; fi
+if grep -qxF -- '- panier persistant (#3)' CHANGELOG.md; then ok "squash : le titre de PR devient la ligne"; else ko "squash : titre de PR absent"; fi
+if grep -q 'wip' CHANGELOG.md; then ko "squash : un commit de branche a fuité"; else ok "squash : commits de branche absents"; fi
+if grep -q 'Ajouter b' CHANGELOG.md; then ko "commit sans type inscrit"; else ok "commit sans type absent du CHANGELOG, d'où les contrôles"; fi
+if grep -q 'structure' CHANGELOG.md; then ko "commit init: inscrit"; else ok "commit init: hors CHANGELOG"; fi
+git add CHANGELOG.md && git commit -qm "docs: CHANGELOG v0.1.0"
+bash changelog.sh --verifier >/dev/null 2>&1
+check "release : CHANGELOG à jour après régénération" "$?" "0"
+
+# Un projet v2 relancé : la relance additive pose changelog.sh à côté de
+# l'ancien dispositif. Le script doit le dire, en simulation comme en vrai.
+fresh chg-v2 && mkdir -p .ci && : > .ci/check-changelog.sh
+out=$(bash "$SCRIPT" --web --github --simuler 2>&1)
+if echo "$out" | grep -q "tient son CHANGELOG"; then ok "projet v2 : signalé en simulation"; else ko "projet v2 : non signalé en simulation"; fi
+out=$(bash "$SCRIPT" --web --github 2>&1)
+if echo "$out" | grep -q "tient son CHANGELOG"; then ok "projet v2 : signalé à la relance"; else ko "projet v2 : non signalé à la relance"; fi
+if [ -f .ci/check-changelog.sh ]; then ok "projet v2 : check-changelog.sh conservé"; else ko "projet v2 : fichier existant retiré"; fi
 
 # --- check-adr.sh, en conditions réelles -------------------------------------
 # Les trois réponses possibles à la question du template, plus le « Oui »
@@ -742,27 +814,9 @@ check "adr-signaux : lignes sans motif ignorées" "$rc" "0"
 if echo "$out" | grep -q "type inconnu"; then ok "adr-signaux : type inconnu signalé"; else ko "type inconnu ignoré en silence"; fi
 git checkout -q .ci/adr-signaux.txt
 
-# --- merge=union, en conditions réelles --------------------------------------
-# Deux branches issues du même point qui écrivent sous [Non publié] : sans le
-# pilote union, git s'arrête sur un conflit qui n'en est pas un.
-fresh chg-union && bash "$SCRIPT" --web --github >/dev/null 2>&1
-BR=$(git branch --show-current)
-git checkout -q -b feat/a
-reecrire CHANGELOG.md '/^- Structure initiale/ { print "- Entrée A" } { print }'
-git commit -qam "docs: A"
-git checkout -q "$BR" && git checkout -q -b feat/b
-reecrire CHANGELOG.md '/^- Structure initiale/ { print "- Entrée B" } { print }'
-git commit -qam "docs: B"
-git checkout -q "$BR"
-git merge -q --no-edit feat/a >/dev/null 2>&1
-git merge --no-edit feat/b >/dev/null 2>&1
-check "merge=union : fusion sans conflit" "$?" "0"
-if [ -z "$(git diff --name-only --diff-filter=U)" ]; then ok "merge=union : aucun conflit en suspens"; else ko "conflit laissé sur CHANGELOG.md"; fi
-if grep -q "Entrée A" CHANGELOG.md && grep -q "Entrée B" CHANGELOG.md; then ok "merge=union : les deux entrées conservées"; else ko "une entrée perdue à la fusion"; fi
-
 # --- fichiers CI commités ----------------------------------------------------
 fresh chg-commit && bash "$SCRIPT" --web --github >/dev/null 2>&1
-if git ls-files | grep -qx '.ci/check-changelog.sh'; then ok "check-changelog.sh commité"; else ko "check-changelog.sh non commité"; fi
+if git ls-files | grep -qx 'changelog.sh'; then ok "changelog.sh commité"; else ko "changelog.sh non commité"; fi
 if git ls-files | grep -qx '.github/workflows/changelog.yml'; then ok "workflow commité"; else ko "workflow non commité"; fi
 if git ls-files | grep -qx '.gitattributes'; then ok ".gitattributes commité"; else ko ".gitattributes non commité"; fi
 
@@ -873,6 +927,12 @@ echo "════════════════════════�
 CHG="$(dirname "$SCRIPT_ABS")/changelog.sh"
 if [ -f "$CHG" ]; then ok "changelog.sh présent"; else ko "changelog.sh manquant"; fi
 if bash -n "$CHG" 2>/dev/null; then ok "changelog.sh : syntaxe valide"; else ko "changelog.sh : syntaxe"; fi
+# Le modèle copié dans les projets et le générateur de ce dépôt sont un seul
+# fichier sous deux chemins : une correction faite d'un côté seulement
+# donnerait aux projets un générateur que ce dépôt ne teste plus.
+if cmp -s "$CHG" "$(dirname "$SCRIPT_ABS")/templates/changelog.sh"; then ok "templates/changelog.sh identique à changelog.sh"; else ko "templates/changelog.sh diverge de changelog.sh"; fi
+( cd "$BASE" && bash "$CHG" --inconnue >/dev/null 2>&1 ); rc=$?
+check "changelog.sh : option inconnue refusée" "$rc" "2"
 
 # Dépôt jouet : les commits doivent toucher de vrais fichiers. Le générateur
 # écarte par pathspec les commits qui ne modifient que CHANGELOG.md, ce qui

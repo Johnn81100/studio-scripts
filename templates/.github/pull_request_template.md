@@ -22,9 +22,10 @@ Cette PR tranche-t-elle une décision structurante ? Coche une seule case.
 
 ## Checklist
 
-- [ ] `CHANGELOG.md` : une entrée sous `[Non publié]`
+- [ ] Titre de la PR au format `type: sujet`, rédigé pour le lecteur du CHANGELOG : c'est la ligne qui y entrera
 - [ ] `docs/security/owasp.md` : ligne à jour si auth / données / entrées
 - [ ] `design/contexte.md` : à jour si une valeur de design a été introduite
 
-<!-- PR sans impact fonctionnel (typo, CI) : pose le label skip-changelog,
-     la vérification automatique sera ignorée. -->
+<!-- Types : feat, fix, refactor, perf, docs, test, ci, chore (release pour
+     un bump de version, hors CHANGELOG). La CI refuse un titre sans type
+     connu : il disparaîtrait du CHANGELOG sans bruit. -->

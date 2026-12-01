@@ -286,7 +286,6 @@ docs/
     ├── nouvel-adr.sh    - crée un ADR numéroté et l'inscrit dans l'index
     └── 0001-utiliser-les-adr.md
 .ci/
-├── check-changelog.sh  - vérifie qu'une entrée CHANGELOG accompagne la PR/MR
 ├── check-adr.sh        - vérifie qu'une décision structurante déclarée a son ADR
 └── adr-signaux.txt     - signaux propres à la stack, livré sans ligne active
 .github/                - avec --github ; --gitlab donne .gitlab/ + .gitlab-ci.yml
@@ -296,8 +295,9 @@ docs/
 brief/                  - documents fournis par le client (ignorés par git)
 AGENTS.md               - règles de maintenance et conventions git, lues par les agents
 CLAUDE.md               - une ligne : @AGENTS.md (Claude Code ne lit pas AGENTS.md)
-CHANGELOG.md            - historique des versions, format Keep a Changelog
-.gitattributes          - fins de ligne LF + fusion par empilement du CHANGELOG
+CHANGELOG.md            - versions taguées, engendré depuis les titres de PR
+changelog.sh            - l'engendre, et contrôle titres de PR et commits
+.gitattributes          - fins de ligne LF
 .gitignore
 ```
 
@@ -330,12 +330,13 @@ Si un `.gitignore` préexistant couvre un fichier que le script vient de créer,
 
 Un projet cloné arrivait avec des fichiers de suivi vides et **aucune indication de quand les remplir** : la règle restait sur la machine de celui qui avait créé le projet. `AGENTS.md` la fait voyager avec le dépôt.
 
-Il contient quatre choses, et rien d'autre :
+Il contient cinq choses, et rien d'autre :
 
 - **un amorçage**, une seule fois : si `brief/` contient des documents et qu'`architecture.md` est encore au modèle, proposer un premier jet. Proposer, pas décider.
 - **des déclencheurs** : une décision tranchée → un ADR ; une feature touchant l'authentification → la ligne OWASP ; une dépendance ajoutée → relire `architecture.md`.
 - **des interdits** : ne jamais cocher une ligne OWASP sans pointer un fichier réel, ne jamais rédiger un ADR pour une décision non prise.
-- **des conventions git** : branche d'intégration, nommage des branches, emplacement des worktrees (voir [Les conventions git](#les-conventions-git)).
+- **des conventions git** : branche d'intégration, nommage des branches, emplacement des worktrees, fusion en squash (voir [Les conventions git](#les-conventions-git)).
+- **une procédure de release** : qui propose le palier, qui pose le tag, quand régénérer le CHANGELOG (voir [La protection du CHANGELOG](#la-protection-du-changelog)).
 
 Les interdits ne sont pas décoratifs. Sans eux, un agent à qui on demande de « remplir la documentation » produit dix lignes OWASP plausibles et invérifiables — un fichier faussement rassurant, pire que le vide parce que le vide, lui, se voit.
 
@@ -366,7 +367,9 @@ Une session qui s'interdit de supposer une convention de branche bloque au premi
 |---|---|---|
 | Branche d'intégration | `main`, jamais de développement dessus | La branche à ne pas toucher, et la base des autres |
 | Nom de branche | `type/description`, en français, minuscules, tirets | Nommer sans demander |
-| Types | `feat`, `fix`, `docs`, `refactor`, `test`, `chore` | Les mêmes six que les préfixes de commit : un seul vocabulaire à retenir |
+| Types | `feat`, `fix`, `docs`, `refactor`, `test`, `chore` | Les six préfixes de commit les plus courants : un seul vocabulaire à retenir |
+| Préfixes de commit | Les six, plus `perf`, `ci` et `release` | La table de `changelog.sh` : un autre type disparaît du CHANGELOG, et la CI le refuse |
+| Fusion | Squash uniquement, le titre de PR devient le commit | Une PR, une ligne de CHANGELOG, rédigée avant la fusion |
 | Avec une issue | Le numéro après le type : `feat/12-carte-pays` | Le lien branche/issue sans casser le tri par type |
 | Où travailler | Un worktree par branche, dans `.claude/worktrees/` | Deux sessions en parallèle sans se déplacer le sol |
 
@@ -383,30 +386,64 @@ Ce sont des défauts, pas des contraintes : ils vivent dans l'`AGENTS.md` du pro
 | `architecture.md` | Jour zéro, si possible avec le client. Relu en fin de phase. |
 | `security/owasp.md` | À chaque feature touchant auth, données ou entrées non fiables. Reste vide au démarrage, c'est normal. Un référentiel par section : web, mobile, ou les deux. |
 | `adr/` | Au moment où on tranche une décision structurante. |
-| `CHANGELOG.md` | À chaque PR, avant validation. À la racine, pas dans `docs/` - convention Keep a Changelog, GitHub/GitLab l'affichent automatiquement à cet emplacement. |
+| `CHANGELOG.md` | Jamais à la main : engendré à chaque version taguée. À chaque PR, c'est le titre qui s'écrit, et il devient la ligne. À la racine, pas dans `docs/` : convention Keep a Changelog, GitHub/GitLab l'affichent automatiquement à cet emplacement. |
 
 > ⚠️ Sur un repo existant, `.gitattributes` est créé sur le disque mais pas commité automatiquement. Normaliser les fins de ligne sur un repo existant est une décision d'équipe - faire `git add --renormalize .` manuellement quand tout le monde est synced.
 
 ### La protection du CHANGELOG
 
-Le CHANGELOG est écrit à la main : c'est un livrable relu par un humain - jury, client - pas un journal de commits. Rien ne le génère, donc rien ne garantit qu'il soit à jour. Trois fichiers s'en chargent :
+Depuis la v3, le CHANGELOG d'un projet généré n'est plus écrit à la main : `changelog.sh`, copié à la racine, le reconstruit depuis les commits de `main`, comme dans ce dépôt (voir [Le CHANGELOG s'engendre](#le-changelog-sengendre)). Il reste un livrable relu par un humain, jury ou client : ce qui s'écrit pour lui, c'est **le titre de chaque PR**, qui devient sa ligne.
 
-| Fichier | Rôle |
-|---|---|
-| `.ci/check-changelog.sh` | La vérification elle-même. Commune aux deux forges, et lançable en local avant de pousser : `bash .ci/check-changelog.sh main` |
-| Template de PR / MR | Rappelle la checklist au moment où la demande est ouverte |
-| Job CI | Fait échouer la vérification si aucune entrée n'accompagne le diff |
+Cela tient à deux conditions, que la CI contrôle :
 
-Seul le job CI dépend de la forge - GitHub et GitLab ne lisent pas le même fichier et n'exposent pas les mêmes variables. D’où `--github` et `--gitlab`, cumulables : un dépôt miroir sur les deux forges n’a rien d’absurde, et refuser une combinaison qui marche en deux lancements serait arbitraire.
+| Condition | Pourquoi | Contrôle |
+|---|---|---|
+| Fusion en squash, message = titre de PR | Une PR donne une ligne. En merge commits, chaque commit de branche en donnerait une, `wip` compris | Réglage de la forge, à faire une fois |
+| Titre au format `type: sujet`, type connu | `changelog.sh` ignore en silence un type absent de sa table : la PR disparaîtrait du CHANGELOG | `changelog.sh --titre`, à chaque PR/MR |
+| Le fichier commité correspond à l'historique | Une édition à la main, ou un tag sans régénération | `changelog.sh --verifier`, à chaque PR/MR |
+| Les commits arrivés sur `main` ont un type connu | Un titre retouché dans la boîte de squash, ou une poussée directe | `changelog.sh --plage`, à chaque push sur `main` (filet : il signale, il ne bloque pas) |
+
+Le contrôle des types lit la même table que la génération : deux listes finiraient par diverger. `release` et `init` y sont reconnus mais tenus hors du CHANGELOG, le premier pour les bumps de version, le second pour le commit initial du scaffold. Les commits d'une branche ne sont pas contrôlés : en squash, ils n'atteignent pas `main`.
+
+Le cas qui a motivé le contrôle du titre est réel : la PR #7 de ce dépôt s'intitulait « Ajouter part-modeles.ps1 : … », sans préfixe. Fusionnée en squash sur son titre, elle aurait disparu de la v2.4.0 sans que rien ne le signale.
 
 | | GitHub (`--github`) | GitLab (`--gitlab`) |
 |---|---|---|
 | Template | `.github/pull_request_template.md` | `.gitlab/merge_request_templates/Default.md` |
 | Job CI | `.github/workflows/changelog.yml` | `.gitlab-ci.yml` |
-| Base du diff | `origin/$BASE_REF` | `$CI_MERGE_REQUEST_DIFF_BASE_SHA` |
+| Titre | `github.event.pull_request.title`, passé par `env` | `$CI_MERGE_REQUEST_TITLE` |
+| Plage poussée | `github.event.before` .. `github.sha` | `$CI_COMMIT_BEFORE_SHA` .. `$CI_COMMIT_SHA` |
+| Base du diff (ADR) | `origin/$BASE_REF` | `$CI_MERGE_REQUEST_DIFF_BASE_SHA` |
 | Historique complet | `fetch-depth: 0` | `GIT_DEPTH: 0` |
+| Réglage de fusion | Settings › General › Pull Requests : squash seul, *Default commit message* = *Pull request title* | Settings › Merge requests : *Squash commits when merging* = *Require*, modèle de message `%{title}` |
 
-Le script commun ramène les deux au même point avec `git merge-base` : GitHub fournit la pointe de la branche cible, qui a pu avancer depuis, GitLab fournit déjà la base de fusion.
+> ⚠️ **Le défaut de GitHub est un piège.** Avec *Default message*, une PR d'un seul commit prend le message de ce commit, pas le titre. C'est le réglage de ce dépôt (`COMMIT_OR_PR_TITLE`). Le titre contrôlé par la CI ne serait alors pas celui qui arrive sur `main`.
+
+`check-adr.sh` ramène les deux bases au même point avec `git merge-base` : GitHub fournit la pointe de la branche cible, qui a pu avancer depuis, GitLab fournit déjà la base de fusion.
+
+GitHub ajoute ` (#12)` au titre en squashant : la ligne du CHANGELOG garde le numéro de la PR. Le titre passe par une variable d'environnement, jamais par une interpolation `${{ }}` dans la commande : il est écrit par l'auteur de la PR. GitLab ne relance pas le pipeline quand le titre change, il faut relancer le job.
+
+Les mêmes contrôles se lancent en local :
+
+```bash
+bash changelog.sh --titre "feat: export CSV des commandes"
+bash changelog.sh --verifier
+```
+
+Il n'y a plus d'échappatoire `skip-changelog` : toute PR a un type, et une PR de coquille s'intitule `docs:` ou `chore:`.
+
+#### Publier une version, dans un projet généré
+
+La procédure est écrite dans l'`AGENTS.md` du projet. Elle sépare ce qui revient à l'agent (proposer) de ce qui revient à l'humain (taguer) :
+
+1. L'agent propose le palier d'après les types depuis le dernier tag : `!` donne une majeure, `feat` une mineure, sinon un correctif.
+2. Si le projet porte son numéro dans un fichier (`package.json`, `pubspec.yaml`…), une PR `release: x.y.z` le monte. Sinon, rien.
+3. L'humain pose `git tag -a vx.y.z` sur le commit de `main` et le pousse.
+4. Une PR `docs: CHANGELOG vx.y.z` contient la sortie de `bash changelog.sh`.
+
+Le tag d'abord, comme dans ce dépôt : c'est lui qui fait exister la section, et sa date vient du commit tagué. Rien ne régénère automatiquement : un job qui commiterait sur `main` contournerait sa protection. Entre le tag et la quatrième étape, `--verifier` échoue sur toute PR : c'est le rappel, et la régénération peut se faire dans la PR qui échoue.
+
+Un déploiement à chaque push sur `main` vit dans son propre workflow et ignore le tag. Un déploiement à la release se déclenche sur le tag (`on: push: tags: ['v*']`, ou `$CI_COMMIT_TAG` sur GitLab). `changelog.yml` ne réagit pas aux tags.
 
 ### La question « Décision structurante »
 
@@ -440,15 +477,11 @@ module     features
 
 Les lignes s'ajoutent aux défauts, jamais à leur place. Une ligne sans motif est ignorée avec un avertissement, elle deviendrait sinon une alternative vide qui refuserait tous les `Non`. Le fichier est livré sans ligne active, et `AGENTS.md` porte le déclencheur « la stack est choisie ».
 
-Un signal ne prouve pas qu'une décision a été prise, il oblige à trancher. Une montée de version de dépendance déclenche le premier sans rien de structurant, d'où le label `adr-non-structurant`, à créer côté forge comme `skip-changelog`. Un `Non` coché à tort sans aucun de ces signaux passe encore, la relecture rattrape ce qui reste. Le label `skip-changelog` ne saute pas ce contrôle. Sur GitHub, le workflow se relance quand la description change (`edited`) ; GitLab ne relance rien sur une modification de description, il faut relancer le job.
+Un signal ne prouve pas qu'une décision a été prise, il oblige à trancher. Une montée de version de dépendance déclenche le premier sans rien de structurant, d'où le label `adr-non-structurant`, à créer côté forge. Un `Non` coché à tort sans aucun de ces signaux passe encore, la relecture rattrape ce qui reste. Sur GitHub, le workflow se relance quand la description change (`edited`) ; GitLab ne relance rien sur une modification de description, il faut relancer le job.
 
 En local : `PR_BODY="$(cat description.md)" bash .ci/check-adr.sh main`.
 
-> ⚠️ **Un job rouge ne bloque rien par défaut.** Le déclarer *required status check* (GitHub, Settings › Branches) ou cocher *Pipelines must succeed* (GitLab, Settings › Merge requests). Et créer le label `skip-changelog` : sans lui, l'échappatoire prévue pour les PR de typo n'existe pas, et la première envie de contourner se soldera par une désactivation de la règle. Même chose pour `adr-non-structurant`, qui lève un faux positif du contrôle ADR (une montée de version de dépendance, par exemple) : GitHub, onglet Issues › Labels › New label ; GitLab, Manage › Labels › New label. Sans lui, un signal à tort n'a pas d'autre issue que cocher « Oui » sur une décision qui n'en est pas une.
-
-**`CHANGELOG.md merge=union`** est ajouté au `.gitattributes`. Deux branches qui ajoutent chacune leur entrée sous `[Non publié]` écrivent au même endroit : sans ce pilote de fusion, git s'arrête sur un conflit qui n'en est pas un. Le vrai risque n'est pas le temps perdu, c'est qu'à force de résoudre mécaniquement un conflit qu'on sait faux, une entrée finisse par disparaître.
-
-Contrepartie assumée : ce pilote ne conflite jamais. Deux réécritures de la même ligne s'empilent en silence. Sur une liste d'ajouts c'est rare et bénin - d'où la déclaration ciblée sur ce seul fichier, jamais sur du code.
+> ⚠️ **Un job rouge ne bloque rien par défaut.** Le déclarer *required status check* (GitHub, Settings › Branches) ou cocher *Pipelines must succeed* (GitLab, Settings › Merge requests). Régler la fusion en squash, message = titre de PR (voir [La protection du CHANGELOG](#la-protection-du-changelog)). Et créer le label `adr-non-structurant`, qui lève un faux positif du contrôle ADR (une montée de version de dépendance, par exemple) : GitHub, onglet Issues › Labels › New label ; GitLab, Manage › Labels › New label. Sans lui, un signal à tort n'a pas d'autre issue que cocher « Oui » sur une décision qui n'en est pas une.
 
 ### OWASP : une section par référentiel
 
@@ -515,7 +548,7 @@ Ce dépôt est conçu pour une personne à la fois. Ce n'est pas un défaut, c'e
 
 | Choix | Tient à une personne | S'effrite à plusieurs |
 |---|---|---|
-| `CHANGELOG.md merge=union` | deux entrées s'empilent au lieu de conflitter | ce pilote **ne conflite jamais** : deux réécritures de la même ligne s'empilent en silence, et une entrée peut disparaître sans qu'on le voie |
+| Titre de PR = ligne du CHANGELOG | tu écris le titre et tu fusionnes | chacun peut retoucher le titre dans la boîte de squash, après le contrôle : le filet sur `main` le signale, mais le commit est déjà là |
 | Numérotation des ADR | `0002` suit `0001` | deux branches créent chacune `0002`, avec des noms de fichier différents : git ne signale le conflit que sur l'index |
 | Relancer le script pour rattraper | tu sais ce que tu as tapé | personne ne sait avec quels flags le projet a été créé — d'où le refus qui les relit sur le disque, qui est un palliatif, pas une solution |
 | Commit initial local, sans remote | tu pousses quand tu veux | rien ne garantit que le dépôt distant existe, ni qu'il porte le même contenu |
@@ -544,7 +577,7 @@ Aucun de ces points n'est corrigé, et c'est délibéré : ce serait du travail 
 
 ## Ce qui mérite sa place
 
-Chaque fichier généré est un fichier à maintenir, multiplié par le nombre de projets. Le script en pose dix-neuf. Aucun n'a été ajouté à la légère — et c'est exactement comme ça qu'un outil s'alourdit : jamais par une mauvaise décision, toujours par une suite de bonnes.
+Chaque fichier généré est un fichier à maintenir, multiplié par le nombre de projets. Le script en pose vingt et un. Aucun n'a été ajouté à la légère — et c'est exactement comme ça qu'un outil s'alourdit : jamais par une mauvaise décision, toujours par une suite de bonnes.
 
 D'où une règle d'entrée, du même ordre que celle des options :
 
@@ -559,8 +592,8 @@ Elle se vérifie sur l'inventaire complet :
 | `docs/adr/` | déclencheur « une décision est tranchée » |
 | `docs/adr/nouvel-adr.sh` | rend ce déclencheur applicable en une commande |
 | `design/contexte.md` | déclencheur « une maquette introduit une valeur absente » |
-| `CHANGELOG.md` | déclencheur « une PR est prête », et l'objet du contrôle |
-| `.ci/check-changelog.sh` | le contrôle lui-même |
+| `CHANGELOG.md` | déclencheur « une version est à publier », et l'objet du contrôle |
+| `changelog.sh` | rend ce déclencheur applicable en une commande, et porte les contrôles du titre et des commits |
 | `.ci/check-adr.sh` | rend le déclencheur « une décision est tranchée » vérifiable à la PR |
 | `.ci/adr-signaux.txt` | adapte ce contrôle à la stack sans modifier le script |
 | `.github/` · `.gitlab/` | ce qui déclenche le contrôle, et le rappelle à l'ouverture |
@@ -573,7 +606,7 @@ Elle se vérifie sur l'inventaire complet :
 
 > ⚠️ **La seule exception, et elle est connue.** Le `settings.json` du dossier `.claude/` est généré à `{}`. Aucun déclencheur, aucun contrôle : c'est un `.gitkeep` sous un nom qui promet une configuration. Soit il porte quelque chose, soit il dit ce qu'il est. La règle sert précisément à faire remonter ce genre de chose.
 
-Le décompte des fichiers commités est figé dans la suite de tests — dix-huit aujourd'hui. Ce test échoue à chaque ajout : c'est voulu, c'est le moment où on se demande si le dernier fichier valait sa place.
+Le décompte des fichiers commités est figé dans la suite de tests : vingt aujourd'hui. Ce test échoue à chaque ajout : c'est voulu, c'est le moment où on se demande si le dernier fichier valait sa place.
 
 ## Les modèles
 
@@ -682,6 +715,8 @@ Un job CI lance `--verifier` à chaque push et **échoue si le fichier a diverg�
 
 Un commit qui ne touche que `CHANGELOG.md` est exclu du CHANGELOG — sans quoi le fichier serait périmé au moment même où on le commite.
 
+Les projets générés reçoivent ce même fichier, copié par `init-project` depuis `templates/changelog.sh`. Les deux copies sont identiques octet pour octet, et un test y veille : une correction faite d'un seul côté donnerait aux projets un générateur que ce dépôt ne teste plus. `--titre` et `--plage` servent à leur CI (voir [La protection du CHANGELOG](#la-protection-du-changelog)) ; ce dépôt fusionne en fast-forward et n'en a pas l'usage.
+
 ### Publier une version
 
 ```bash
@@ -729,7 +764,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 292 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 332 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # Sous Git Bash (Windows), forcer les vrais liens symboliques :

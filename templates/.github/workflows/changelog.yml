@@ -3,23 +3,49 @@ name: changelog
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+  # Filet après fusion : un titre retouché dans la boîte de squash, ou une
+  # poussée directe, arrive sur main sans être passé par le contrôle de PR.
+  push:
+    branches: [main]
 
 jobs:
   verifie:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # changelog.sh lit les tags et tout l'historique, check-adr.sh la
+          # base de fusion : rien de tout ça n'est dans un clone superficiel.
+          fetch-depth: 0
+
+      - name: CHANGELOG.md à jour avec l'historique ?
+        run: bash changelog.sh --verifier
+
+      # Le titre et la description passent par une variable d'environnement,
+      # jamais interpolés dans la commande : ils sont écrits par l'auteur de
+      # la PR.
+      - name: Titre de PR avec un type connu ?
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: bash changelog.sh --titre "$PR_TITLE"
+
+      - name: Décision structurante tracée ?
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: bash .ci/check-adr.sh "origin/${{ github.base_ref }}"
+
+  commits:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: CHANGELOG.md modifie ?
-        if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
-        run: bash .ci/check-changelog.sh "origin/${{ github.base_ref }}"
-
-      # La description passe par une variable d'environnement, jamais
-      # interpolée dans la commande : elle est écrite par l'auteur de la PR.
-      - name: Décision structurante tracée ?
+      - name: Commits arrivés sur main avec un type connu ?
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-        run: bash .ci/check-adr.sh "origin/${{ github.base_ref }}"
+          AVANT: ${{ github.event.before }}
+          APRES: ${{ github.sha }}
+        run: bash changelog.sh --plage "$AVANT" "$APRES"

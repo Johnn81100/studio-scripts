@@ -1,3 +1,5 @@
+# GitLab ne relance pas le pipeline quand on modifie le titre ou la
+# description : après correction, relancer le job (ou pousser un commit).
 verifie:changelog:
   stage: test
   image: alpine:latest
@@ -8,15 +10,9 @@ verifie:changelog:
   before_script:
     - apk add --no-cache git bash
   script:
-    - |
-      if echo "$CI_MERGE_REQUEST_LABELS" | tr ',' '\n' | grep -qx 'skip-changelog'; then
-        echo "Label skip-changelog present - verification ignoree."
-        exit 0
-      fi
-      bash .ci/check-changelog.sh "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+    - bash changelog.sh --verifier
+    - bash changelog.sh --titre "$CI_MERGE_REQUEST_TITLE"
 
-# GitLab ne relance pas le pipeline quand on modifie la description : après
-# avoir coché la case, relancer le job (ou pousser un commit).
 verifie:adr:
   stage: test
   image: alpine:latest
@@ -28,3 +24,17 @@ verifie:adr:
     - apk add --no-cache git bash
   script:
     - PR_BODY="$CI_MERGE_REQUEST_DESCRIPTION" PR_LABELS="$CI_MERGE_REQUEST_LABELS" bash .ci/check-adr.sh "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+
+# Filet après fusion : un titre retouché au moment du squash, ou une poussée
+# directe, arrive sur la branche par défaut sans être passé par la MR.
+verifie:commits:
+  stage: test
+  image: alpine:latest
+  variables:
+    GIT_DEPTH: 0
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  before_script:
+    - apk add --no-cache git bash
+  script:
+    - bash changelog.sh --plage "$CI_COMMIT_BEFORE_SHA" "$CI_COMMIT_SHA"
