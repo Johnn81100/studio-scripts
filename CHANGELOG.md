@@ -12,6 +12,17 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 > `git log` - l'y recopier obligerait à régénérer ce fichier à chaque
 > commit, pour une information qui existe déjà.
 
+## [3.1.0] - 2026-12-02
+
+### Ajouté
+- AGENTS.md dit de pousser main seule au premier push
+
+### Corrigé
+- le workflow généré passe à actions/checkout v7
+
+### Interne
+- actions/checkout v7 dans la CI du dépôt
+
 ## [3.0.0] - 2026-12-02
 
 ### Ajouté
