@@ -53,13 +53,18 @@ TEMPLATES="$SCRIPT_DIR/templates"
 #
 # Les modèles sans marqueur passent ici sans dommage. Le ${{ }} des workflows
 # GitHub n'est pas touché : seuls {{PROJET}} et {{DATE}} sont reconnus.
+#
+# Un troisième argument, facultatif, retire les lignes qui contiennent cette
+# chaîne, comparée en littéral : la case design/contexte.md d'un template de
+# PR n'a rien à faire dans un projet sans design/.
 # ----------------------------------------------------------------------------
 rendre() {
   # En simulation, rendre() ne rend rien : c'est le point de passage unique
   # des seize fichiers issus d'un modèle. Le message du site appelant est
   # imprimé quand même - il dit ce qui serait écrit.
   if [ "$SIMULER" = true ]; then return 0; fi
-  awk -v projet="$PROJECT_NAME" -v jour="$TODAY" '
+  awk -v projet="$PROJECT_NAME" -v jour="$TODAY" -v sans="${3:-}" '
+    sans != "" && index($0, sans) > 0 { next }
     function remplacer(l, cible, valeur,   i, o) {
       o = ""
       while ((i = index(l, cible)) > 0) {
@@ -192,6 +197,7 @@ trap 'rollback $LINENO "$BASH_COMMAND"' ERR
 #   --web / --mobile    → référentiel(s) OWASP, cumulables
 #   --github / --gitlab → forge, cumulables
 #   --no-docs           → ne génère pas docs/ (design pur, POC jetable)
+#   --no-design         → ne génère pas design/ (projet sans interface)
 #
 # Un défaut décidait à ta place d'un choix structurant : la forge et le
 # référentiel se découvraient six mois plus tard, dans un .github/ orphelin
@@ -213,6 +219,7 @@ SIMULER=false
 WEB=false
 MOBILE=false
 WITH_DOCS=true
+WITH_DESIGN=true
 GITHUB=false
 GITLAB=false
 
@@ -221,12 +228,13 @@ for arg in "$@"; do
     --web)     WEB=true ;;
     --mobile)  MOBILE=true ;;
     --no-docs) WITH_DOCS=false ;;
+    --no-design) WITH_DESIGN=false ;;
     --github)  GITHUB=true ;;
     --gitlab)  GITLAB=true ;;
     --simuler) SIMULER=true ;;
     *)
       echo "⚠️  Option inconnue : $arg"
-      echo "    Options valides : --web, --mobile, --github, --gitlab, --no-docs, --simuler"
+      echo "    Options valides : --web, --mobile, --github, --gitlab, --no-docs, --no-design, --simuler"
       exit 1
       ;;
   esac
@@ -238,6 +246,10 @@ CREE="créé"; AJOUTE="ajouté"; AJOUTEE="ajoutée"
 if [ "$SIMULER" = true ]; then
   CREE="serait créé"; AJOUTE="serait ajouté"; AJOUTEE="serait ajoutée"
 fi
+
+# Sans design/, la case qui le rappelle quitte les templates de PR et de MR.
+CASE_DESIGN=""
+if [ "$WITH_DESIGN" = false ]; then CASE_DESIGN="design/contexte.md"; fi
 
 
 # ----------------------------------------------------------------------------
@@ -286,6 +298,12 @@ a_du_gitlab() { [ -f ./.gitlab-ci.yml ] || [ -f ./.gitlab/merge_request_template
 a_du_github() { [ -f ./.github/workflows/changelog.yml ] || [ -f ./.github/pull_request_template.md ]; }
 a_owasp_web()    { [ -f ./docs/security/owasp.md ] && grep -q '^| A01 ' ./docs/security/owasp.md; }
 a_owasp_mobile() { [ -f ./docs/security/owasp.md ] && grep -q '^| M1 '  ./docs/security/owasp.md; }
+a_ete_echafaude() { a_owasp_web || a_owasp_mobile || a_du_github || a_du_gitlab; }
+
+# Un projet déjà échafaudé sans design/ l'a retiré : le script crée toujours
+# design/ hors --no-design. Sans échafaudage reconnu, l'absence ne dit rien -
+# un projet en cours n'en a simplement jamais eu.
+design_retire() { [ ! -d ./design ] && a_ete_echafaude; }
 
 # ----------------------------------------------------------------------------
 # Les choix obligatoires
@@ -311,7 +329,7 @@ if [ "$WITH_DOCS" = true ] && { [ "$OWASP_MANQUANT" = true ] || [ "$FORGE_MANQUA
   # reviendrait à faire deviner à l'utilisateur ce que le script sait déjà -
   # et six mois après la création, personne ne se souvient des flags tapés.
   RECONNU=false
-  if a_owasp_web || a_owasp_mobile || a_du_github || a_du_gitlab; then RECONNU=true; fi
+  if a_ete_echafaude; then RECONNU=true; fi
 
   if [ "$RECONNU" = true ]; then
     echo "   Ce projet porte déjà :"
@@ -319,6 +337,7 @@ if [ "$WITH_DOCS" = true ] && { [ "$OWASP_MANQUANT" = true ] || [ "$FORGE_MANQUA
     if a_owasp_mobile; then echo "      docs/security/owasp.md, section Mobile   → --mobile"; fi
     if a_du_github;    then echo "      .github/ (template PR, job Actions)      → --github"; fi
     if a_du_gitlab;    then echo "      .gitlab-ci.yml                           → --gitlab"; fi
+    if design_retire;  then echo "      aucun design/                            → --no-design"; fi
     echo ""
   fi
 
@@ -330,6 +349,8 @@ if [ "$WITH_DOCS" = true ] && { [ "$OWASP_MANQUANT" = true ] || [ "$FORGE_MANQUA
   if a_owasp_mobile; then SUGGESTION="$SUGGESTION --mobile"; fi
   if a_du_github;    then SUGGESTION="$SUGGESTION --github"; fi
   if a_du_gitlab;    then SUGGESTION="$SUGGESTION --gitlab"; fi
+  # Sans lui, la commande suggérée recréerait un dossier retiré exprès.
+  if design_retire;  then SUGGESTION="$SUGGESTION --no-design"; fi
 
   COMPLETE=false
   if { a_owasp_web || a_owasp_mobile; } && { a_du_github || a_du_gitlab; }; then COMPLETE=true; fi
@@ -404,6 +425,14 @@ if [ "$GITLAB" = true ] && [ "$GITHUB" = false ]; then
   fi
 fi
 
+# Même logique pour design/ : une relance sans --no-design le recrée, alors
+# que le projet l'avait peut-être retiré parce qu'il n'a pas d'interface. Le
+# script obéit et le dit, en simulation comme en vrai.
+if [ "$WITH_DESIGN" = true ] && design_retire; then
+  echo "⚠️  design/ est absent d'un projet déjà échafaudé : la relance va le recréer."
+  echo "    S'il a été retiré exprès, arrête ici et relance avec --no-design."
+fi
+
 # ----------------------------------------------------------------------------
 # Le nom du projet
 #
@@ -459,11 +488,15 @@ fi
 # dernier (la boucle du rollback dépile à l'envers).
 # ----------------------------------------------------------------------------
 DESIGN_CREATED=false
-if [ ! -d "./design" ]; then
-  DESIGN_CREATED=true
+DOSSIERS=("./.claude" "./brief")
+if [ "$WITH_DESIGN" = true ]; then
+  if [ ! -d "./design" ]; then
+    DESIGN_CREATED=true
+  fi
+  DOSSIERS=("./design/maquettes" "${DOSSIERS[@]}")
 fi
 
-for dir in "./design/maquettes" "./.claude" "./brief"; do
+for dir in "${DOSSIERS[@]}"; do
   if [ ! -d "$dir" ]; then
     if [ "$SIMULER" = false ]; then mkdir -p "$dir"; fi
     CREATED_DIRS+=("$dir")
@@ -500,6 +533,8 @@ fi
 # du projet ne dit pas, quelle qu'elle soit. Alexis le met à jour quand une
 # maquette introduit une valeur absente (règle dans le CLAUDE.md global).
 # ----------------------------------------------------------------------------
+if [ "$WITH_DESIGN" = true ]; then
+
 if [ ! -f ./design/contexte.md ]; then
   rendre "$TEMPLATES/design/contexte.md" ./design/contexte.md
   CREATED_FILES+=("./design/contexte.md")
@@ -519,6 +554,8 @@ if [ ! -f ./design/maquettes/.gitkeep ]; then
   CREATED_FILES+=("./design/maquettes/.gitkeep")
   echo "   ./design/maquettes/.gitkeep - $CREE"
 fi
+
+fi  # fin design/
 
 # ============================================================================
 # docs/ - les trois outils de cadrage
@@ -923,7 +960,7 @@ if [ "$GITLAB_DIR_CREATED" = true ]; then
 fi
 
 if [ ! -f ./.gitlab/merge_request_templates/Default.md ]; then
-  rendre "$TEMPLATES/.gitlab/merge_request_templates/Default.md" ./.gitlab/merge_request_templates/Default.md
+  rendre "$TEMPLATES/.gitlab/merge_request_templates/Default.md" ./.gitlab/merge_request_templates/Default.md "$CASE_DESIGN"
   CREATED_FILES+=("./.gitlab/merge_request_templates/Default.md")
   echo "   ./.gitlab/merge_request_templates/Default.md - $CREE"
 else
@@ -969,7 +1006,7 @@ if [ "$GITHUB_DIR_CREATED" = true ]; then
 fi
 
 if [ ! -f ./.github/pull_request_template.md ]; then
-  rendre "$TEMPLATES/.github/pull_request_template.md" ./.github/pull_request_template.md
+  rendre "$TEMPLATES/.github/pull_request_template.md" ./.github/pull_request_template.md "$CASE_DESIGN"
   CREATED_FILES+=("./.github/pull_request_template.md")
   echo "   ./.github/pull_request_template.md - $CREE"
 else
@@ -1112,9 +1149,11 @@ fi
 echo ""
 echo "✅ Structure prête :"
 echo "   .gitattributes       - fins de ligne LF (commité)"
-echo "   ./design/contexte.md - design system Alexis (commité)"
-echo "   ./design/maquettes/  - maquettes HTML (commitées)"
-echo "   ./brief/             - documents client (ignorés par git)"
+if [ "$WITH_DESIGN" = true ]; then
+  echo "   ./design/contexte.md - design system Alexis (commité)"
+  echo "   ./design/maquettes/  - maquettes HTML (commitées)"
+fi
+echo "   ./brief/            - documents client (ignorés par git)"
 echo "   ./.claude/           - config, skills et agents (commité)"
 echo "   ./AGENTS.md          - règles de maintenance pour les agents (commité)"
 echo "   ./.claude/settings.local.json - perso (ignoré par git)"

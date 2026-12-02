@@ -64,6 +64,7 @@ init-project --web --github             # le cas courant
 init-project --mobile --gitlab          # appli mobile sur GitLab
 init-project --web --mobile --github    # monorepo : les deux surfaces d'attaque
 init-project --no-docs                  # design pur, POC jetable : aucun des deux
+init-project --web --github --no-design # projet sans interface : pas de design/
 init-project --web --github --simuler   # dit ce qu'il ferait, n'écrit rien
 ```
 
@@ -91,6 +92,21 @@ au bon moment :
 donc aucun des deux choix ne s'applique. La règle générale, valable pour les
 options futures — **obligatoire quand les branches sont équivalentes, défaut quand
 l'une est la raison d'être de l'outil.**
+
+`--no-design` suit la même règle : `design/` sert à l'agent de design, c'est un
+défaut, et l'option le retire pour un projet sans interface (un bot, une API).
+Elle retire aussi la case `design/contexte.md` des templates de PR et de MR.
+Comme toute option, elle se redonne à chaque relance : sans elle, la relance
+recrée `design/`. Le script le signale avant, quand le projet est déjà
+échafaudé et n'a plus de `design/` :
+
+```
+⚠️  design/ est absent d'un projet déjà échafaudé : la relance va le recréer.
+    S'il a été retiré exprès, arrête ici et relance avec --no-design.
+```
+
+`brief/` n'a pas d'option : ignoré par git, il ne recrée qu'un pense-bête
+local, sans rien dans un commit.
 
 Les référentiels **s'accumulent**, en un lancement ou en deux : `--web` puis
 `--mobile` donne les deux dans un seul `docs/security/owasp.md`, dans n'importe
@@ -203,6 +219,7 @@ copies de cette liste divergeraient un jour.
 | `.github/workflows/changelog.yml`, `.github/pull_request_template.md` | `--github` |
 | ligne `\| A01 ` dans `docs/security/owasp.md` | `--web` |
 | ligne `\| M1 ` dans `docs/security/owasp.md` | `--mobile` |
+| aucun `design/`, dans un projet reconnu par l'une des lignes précédentes | `--no-design` |
 
 Jamais le dossier `.github/` : il existe dans quantité de dépôts pour
 `dependabot.yml` ou `CODEOWNERS`, et le prendre pour un signal ferait crier au
@@ -785,7 +802,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 346 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 357 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # Sous Git Bash (Windows), forcer les vrais liens symboliques :

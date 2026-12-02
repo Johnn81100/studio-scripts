@@ -161,6 +161,30 @@ if [ ! -d docs ]; then ok "--mobile --no-docs : combinaison acceptée"; else ko 
 fresh opt-inverse && bash "$SCRIPT" --no-docs --mobile >/dev/null 2>&1
 if [ ! -d docs ]; then ok "ordre des options indifférent"; else ko "ordre des options significatif"; fi
 
+# --no-design : un projet sans interface n'a ni design/ ni la case qui le
+# rappelle dans le template de PR.
+fresh opt-nodesign && bash "$SCRIPT" --web --github --gitlab --no-design >/dev/null 2>&1
+if [ ! -d design ]; then ok "--no-design : aucun design/"; else ko "--no-design : design/ créé quand même"; fi
+if [ -f docs/architecture.md ] && [ -f brief/README.md ]; then ok "--no-design : docs/ et brief/ créés"; else ko "--no-design : docs/ ou brief/ manquant"; fi
+for f in .github/pull_request_template.md .gitlab/merge_request_templates/Default.md; do
+  if grep -q "design/contexte.md" "$f"; then ko "--no-design : case design dans $f"; else ok "--no-design : $f sans case design"; fi
+done
+if grep -q "design/contexte.md" "$DEPOT/templates/.github/pull_request_template.md"; then ok "--no-design : le modèle garde sa case"; else ko "modèle de PR sans case design"; fi
+# Relancé sans le flag, un projet échafaudé qui n'a plus de design/ : le
+# script recrée le dossier, mais il le dit avant.
+out=$(bash "$SCRIPT" --web --github --gitlab --simuler 2>&1)
+if echo "$out" | grep -q -- "relance avec --no-design"; then ok "design/ retiré : la relance le signale"; else ko "design/ retiré : recréé sans un mot"; fi
+out=$(bash "$SCRIPT" --web --github --gitlab --no-design --simuler 2>&1)
+if echo "$out" | grep -q -- "relance avec --no-design"; then ko "avertissement à tort avec --no-design"; else ok "--no-design : aucun avertissement"; fi
+# Le refus se souvient : la commande suggérée ne doit pas recréer design/.
+out=$(bash "$SCRIPT" 2>&1)
+if echo "$out" | grep -qF -- "init-project --web --github --gitlab --no-design"; then ok "refus : --no-design dans la commande suggérée"; else ko "refus : la suggestion recréerait design/"; fi
+# Un projet neuf n'a pas encore de design/ : rien à signaler.
+fresh opt-design-neuf; out=$(bash "$SCRIPT" --web --github 2>&1)
+if echo "$out" | grep -q -- "relance avec --no-design"; then ko "avertissement design/ sur un projet neuf"; else ok "projet neuf : aucun avertissement design/"; fi
+fresh opt-nodesign-nodocs && bash "$SCRIPT" --no-docs --no-design >/dev/null 2>&1
+if [ ! -d design ] && [ ! -d docs ] && [ -f AGENTS.md ]; then ok "--no-docs --no-design : combinaison acceptée"; else ko "--no-docs --no-design : résultat inattendu"; fi
+
 fresh opt-inconnue
 out=$(bash "$SCRIPT" --nawak 2>&1); rc=$?
 check "option inconnue : code retour 1" "$rc" "1"
@@ -430,6 +454,9 @@ if [ ! -d docs/adr ]; then ok "rollback : docs/adr/ nettoyé"; else ko "docs/adr
 
 fresh rb-nodocs && fail_run --no-docs
 if [ ! -d design ]; then ok "rollback --no-docs : cohérent"; else ko "rollback --no-docs incomplet"; fi
+
+fresh rb-nodesign && fail_run --web --github --no-design
+if [ ! -d docs ] && [ ! -d brief ] && [ ! -e .git ]; then ok "rollback --no-design : cohérent"; else ko "rollback --no-design incomplet"; fi
 
 echo ""
 echo "════════════════════════════════════════════════════════"
