@@ -165,13 +165,17 @@ case "${1:-}" in
       echo "⚠️  CHANGELOG.md absent - lancer : bash changelog.sh"
       exit 1
     fi
-    if diff -q <(engendrer) CHANGELOG.md >/dev/null 2>&1; then
+    # Les \r sont retirés avant de comparer : sous Windows avec
+    # core.autocrlf=true, le fichier du disque est en CRLF alors que l'index,
+    # et donc ce que la CI compare, est en LF. Le contenu est le même ; seule
+    # la copie de travail diffère, et elle ne doit pas faire mentir l'alerte.
+    if diff -q <(engendrer) <(tr -d '\r' < CHANGELOG.md) >/dev/null 2>&1; then
       echo "✅ CHANGELOG.md à jour."
     else
       echo "⚠️  CHANGELOG.md ne correspond plus à l'historique."
       echo "    Régénérer avec : bash changelog.sh"
       echo ""
-      diff <(engendrer) CHANGELOG.md || true
+      diff <(engendrer) <(tr -d '\r' < CHANGELOG.md) || true
       exit 1
     fi
     ;;

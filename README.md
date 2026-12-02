@@ -783,6 +783,8 @@ Un job CI lance `--verifier` à chaque push et **échoue si le fichier a diverg�
 
 Un commit qui ne touche que `CHANGELOG.md` est exclu du CHANGELOG — sans quoi le fichier serait périmé au moment même où on le commite.
 
+`--verifier` retire les `\r` du fichier avant de comparer. Sous Windows avec `core.autocrlf=true`, et sans règle `eol` dans le `.gitattributes` du projet, la copie de travail est en CRLF alors que l'index est en LF : le contenu commité est identique, et l'alerte était fausse. Le `.gitattributes` généré (`* text=auto eol=lf`) l'évite déjà dans un projet neuf ; la comparaison sans `\r` couvre aussi un projet dont le `.gitattributes` existait avant le scaffold, que le script ne réécrit pas.
+
 Les projets générés reçoivent ce même fichier, copié par `init-project` depuis `templates/changelog.sh`. Les deux copies sont identiques octet pour octet, et un test y veille : une correction faite d'un seul côté donnerait aux projets un générateur que ce dépôt ne teste plus. `--titre` et `--plage` servent à leur CI (voir [La protection du CHANGELOG](#la-protection-du-changelog)) ; ce dépôt fusionne en fast-forward et n'en a pas l'usage.
 
 ### Publier une version
@@ -832,7 +834,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 360 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 361 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # Sous Git Bash (Windows), forcer les vrais liens symboliques :

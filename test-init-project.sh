@@ -1020,6 +1020,10 @@ avant_chg=$(cat CHANGELOG.md); bash "$CHG" >/dev/null 2>&1
 check "génération idempotente" "$(cat CHANGELOG.md)" "$avant_chg"
 
 if bash "$CHG" --verifier >/dev/null 2>&1; then ok "vérification : à jour reconnu"; else ko "à jour non reconnu"; fi
+# Sous Windows avec core.autocrlf=true, la copie de travail est en CRLF et
+# l'index en LF : même contenu, aucune alerte attendue.
+awk '{ printf "%s\r\n", $0 }' CHANGELOG.md > crlf.tmp && mv crlf.tmp CHANGELOG.md
+if bash "$CHG" --verifier >/dev/null 2>&1; then ok "vérification : CRLF de la copie de travail ignoré"; else ko "CRLF pris pour une dérive"; fi
 echo "- entrée ajoutée à la main" >> CHANGELOG.md
 if bash "$CHG" --verifier >/dev/null 2>&1; then ko "dérive non détectée"; else ok "vérification : dérive détectée"; fi
 
