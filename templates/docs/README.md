@@ -19,7 +19,7 @@ commités et ils travaillent.
 
 ### Deux fichiers de réglages, un seul commité
 
-`.claude/settings.json` est versionné : ce qui vaut pour tout le monde y va — permissions partagées, hooks du projet. Il arrive vide, c'est normal : il déclare l'emplacement, pas un contenu.
+`.claude/settings.json` est versionné : ce qui vaut pour tout le monde y va (permissions partagées, hooks du projet). Il arrive vide, c'est normal : il déclare l'emplacement, pas un contenu.
 
 Le second, `settings.local.json`, est ignoré par git. C'est le tien, et **c'est là qu'atterrit une permission accordée à la volée** pendant une session. Elle ne profite donc à personne d'autre tant qu'elle y reste.
 
