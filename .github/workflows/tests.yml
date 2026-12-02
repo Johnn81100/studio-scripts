@@ -21,7 +21,7 @@ jobs:
         # Impose Git Bash sur le runner Windows, au lieu de PowerShell.
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # La section GIT de la suite crée de vrais commits : sans identité,
       # git commit échoue et ces cas tombent. Les tests de rollback, eux,
@@ -45,7 +45,7 @@ jobs:
     # L'analyse est statique, la lancer une fois suffit.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - run: shellcheck --version
       - run: shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
@@ -53,7 +53,7 @@ jobs:
     name: changelog
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # Le générateur lit les tags et tout l'historique. Par défaut
           # checkout ne récupère qu'un commit et aucun tag : la comparaison
@@ -66,7 +66,7 @@ jobs:
     name: version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # Les tags sont l'objet même du contrôle : sans historique complet,
           # le script ne verrait aucun tag et passerait toujours.
