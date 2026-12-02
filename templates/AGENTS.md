@@ -21,7 +21,7 @@ Proposer, pas décider. Le contenu se relit avec le client.
 | Une feature touche l'authentification, des données personnelles ou des entrées non fiables | la ligne correspondante de `docs/security/owasp.md`, colonne « Où c'est traité » renseignée avec le fichier réel |
 | Une couche, un module ou une dépendance externe apparaît | relire `docs/architecture.md` et vérifier si une réponse déjà écrite est devenue fausse |
 | Une maquette introduit une couleur, un espacement ou un composant absent du design system | `design/contexte.md`, avant de terminer |
-| Une PR est prête | son titre au format `type: sujet`, rédigé pour le lecteur du CHANGELOG : c'est la ligne qui y entrera. `CHANGELOG.md` ne s'édite jamais à la main |
+| Une PR est prête | son titre au format `type: sujet`. Pour `feat`, `fix`, `refactor` et `perf`, le rédiger pour le lecteur du CHANGELOG : c'est la ligne qui y entrera. `CHANGELOG.md` ne s'édite jamais à la main |
 | Une version est à publier | suivre « Publier une version » ci-dessous |
 | La stack est choisie, ou un outil range ses dépendances, migrations ou modules hors des emplacements usuels | vérifier que `.ci/adr-signaux.txt` les couvre, sinon y ajouter la ligne |
 | Avant d'ouvrir une PR | proposer à l'humain Oui ou Non à « Décision structurante », avec la raison tirée du diff et des critères du template, et attendre sa réponse avant de cocher. Pas à la création de la branche : rien n'y est encore tranché |
@@ -46,7 +46,7 @@ consigne un arbitrage réel et les options écartées, pas une intention.
 | Branche d'intégration | `main`. On n'y développe jamais. |
 | Nom de branche | `type/description` : description en français, en minuscules, mots séparés par des tirets. |
 | Types | `feat`, `fix`, `docs`, `refactor`, `test`, `chore` - les mêmes que les préfixes de commit. |
-| Préfixes de commit et titres de PR | Les six types, plus `perf`, `ci`, et `release` pour un bump de version (hors CHANGELOG). Un autre type disparaît du CHANGELOG, et la CI le refuse. |
+| Préfixes de commit et titres de PR | Les six types, plus `perf`, `ci`, et `release` pour un bump de version. Entrent au CHANGELOG : `feat`, `fix`, `refactor`, `perf`. Les autres sont acceptés et restent hors du CHANGELOG. Un type inconnu est refusé par la CI. |
 | Fusion | Squash uniquement : le titre de la PR devient le commit sur `main`, puis la ligne du CHANGELOG. |
 | Premier push | `main` seule, avant toute autre branche : `git push -u origin main`. Sur un dépôt distant vide, la forge peut retenir comme branche par défaut une autre branche poussée en même temps. Si c'est arrivé, remettre `main` dans les réglages du dépôt. |
 | Avec une issue | Le numéro s'insère après le type : `feat/12-carte-pays`. |

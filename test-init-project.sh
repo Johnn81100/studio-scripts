@@ -672,7 +672,7 @@ check "projet neuf : CHANGELOG.md à jour sans régénération" "$?" "0"
 
 # Le titre de PR devient la ligne du CHANGELOG : un type inconnu l'y ferait
 # disparaître sans bruit, d'où un refus à l'ouverture de la PR.
-for t in "feat: export CSV" "fix(api): délai" "feat(api)!: nouveau contrat" "release: 1.0.0" "init: structure"; do
+for t in "feat: export CSV" "fix(api): délai" "feat(api)!: nouveau contrat" "release: 1.0.0" "init: structure" "docs: guide" "test: cas limite" "ci: job" "chore: outillage"; do
   bash changelog.sh --titre "$t" >/dev/null 2>&1
   check "--titre accepte « $t »" "$?" "0"
 done
@@ -943,7 +943,11 @@ git init -q .
 ecrire_et_commiter() { echo "$2" > "$2.txt"; git add "$2.txt" 2>/dev/null; git commit -qm "$1" 2>/dev/null; }
 ecrire_et_commiter "feat: une nouveauté visible"  a
 ecrire_et_commiter "fix: une correction utile"    b
-ecrire_et_commiter "chore(outils): tâche interne" c
+ecrire_et_commiter "refactor(outils): réglage revu" c
+ecrire_et_commiter "docs: un guide"                e
+ecrire_et_commiter "test: un cas"                  f
+ecrire_et_commiter "ci: un job"                    g
+ecrire_et_commiter "chore: une tâche"              h
 
 # Sans tag, rien n'est publié : le fichier le dit au lieu de recopier git log.
 bash "$CHG" >/dev/null 2>&1
@@ -956,7 +960,15 @@ if grep -q '^## \[0.1.0\] - ' CHANGELOG.md; then ok "tag posé : section de vers
 if grep -qx '### Ajouté' CHANGELOG.md; then ok "génération : rubrique Ajouté"; else ko "rubrique Ajouté absente"; fi
 if grep -qx '### Corrigé' CHANGELOG.md; then ok "génération : rubrique Corrigé"; else ko "rubrique Corrigé absente"; fi
 if grep -qxF -- '- une nouveauté visible' CHANGELOG.md; then ok "génération : préfixe feat retiré"; else ko "préfixe non retiré"; fi
-if grep -qxF -- '- tâche interne' CHANGELOG.md; then ok "génération : portée entre parenthèses reconnue"; else ko "chore(outils) non reconnu"; fi
+if grep -qxF -- '- réglage revu' CHANGELOG.md; then ok "génération : portée entre parenthèses reconnue"; else ko "refactor(outils) non reconnu"; fi
+# docs, test, ci et chore ne changent rien pour qui utilise le projet :
+# acceptés par le contrôle, absents du fichier.
+for l in "un guide" "un cas" "un job" "une tâche"; do
+  if grep -qxF -- "- $l" CHANGELOG.md; then ko "hors CHANGELOG inscrit : $l"; else ok "hors CHANGELOG : « $l » absent"; fi
+done
+for r in Documentation Interne; do
+  if grep -qx "### $r" CHANGELOG.md; then ko "rubrique $r encore engendrée"; else ok "rubrique $r absente"; fi
+done
 
 # Le point de tout le dispositif : un commit ordinaire après le tag ne doit
 # RIEN changer à la sortie. C'est ce qui dispense de régénérer à chaque fois.

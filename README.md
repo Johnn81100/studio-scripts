@@ -368,7 +368,7 @@ Une session qui s'interdit de supposer une convention de branche bloque au premi
 | Branche d'intégration | `main`, jamais de développement dessus | La branche à ne pas toucher, et la base des autres |
 | Nom de branche | `type/description`, en français, minuscules, tirets | Nommer sans demander |
 | Types | `feat`, `fix`, `docs`, `refactor`, `test`, `chore` | Les six préfixes de commit les plus courants : un seul vocabulaire à retenir |
-| Préfixes de commit | Les six, plus `perf`, `ci` et `release` | La table de `changelog.sh` : un autre type disparaît du CHANGELOG, et la CI le refuse |
+| Préfixes de commit | Les six, plus `perf`, `ci` et `release` | La table de `changelog.sh` : `feat`, `fix`, `refactor` et `perf` entrent au CHANGELOG, les autres restent dans `git log`. Un type inconnu est refusé par la CI |
 | Fusion | Squash uniquement, le titre de PR devient le commit | Une PR, une ligne de CHANGELOG, rédigée avant la fusion |
 | Premier push | `main` seule, avant toute autre branche | La branche par défaut du dépôt distant, sans la corriger après coup |
 | Avec une issue | Le numéro après le type : `feat/12-carte-pays` | Le lien branche/issue sans casser le tri par type |
@@ -406,7 +406,7 @@ Cela tient à deux conditions, que la CI contrôle :
 | Le fichier commité correspond à l'historique | Une édition à la main, ou un tag sans régénération | `changelog.sh --verifier`, à chaque PR/MR |
 | Les commits arrivés sur `main` ont un type connu | Un titre retouché dans la boîte de squash, ou une poussée directe | `changelog.sh --plage`, à chaque push sur `main` (filet : il signale, il ne bloque pas) |
 
-Le contrôle des types lit la même table que la génération : deux listes finiraient par diverger. `release` et `init` y sont reconnus mais tenus hors du CHANGELOG, le premier pour les bumps de version, le second pour le commit initial du scaffold. Les commits d'une branche ne sont pas contrôlés : en squash, ils n'atteignent pas `main`.
+Le contrôle des types lit la même table que la génération : deux listes finiraient par diverger. N'entrent au CHANGELOG que les types qui changent quelque chose pour qui utilise le projet, comme les rubriques de Keep a Changelog : `feat` (Ajouté), `fix` (Corrigé), `refactor` et `perf` (Modifié). `docs`, `test`, `ci`, `chore`, `release` et `init` sont reconnus mais tenus hors du fichier. Les deux derniers servent aux bumps de version et au commit initial du scaffold. Une PR de migration d'outillage ne change rien pour l'utilisateur du projet : elle s'intitule `chore:` et ne s'inscrit pas. Les commits d'une branche ne sont pas contrôlés : en squash, ils n'atteignent pas `main`.
 
 Le cas qui a motivé le contrôle du titre est réel : la PR #7 de ce dépôt s'intitulait « Ajouter part-modeles.ps1 : … », sans préfixe. Fusionnée en squash sur son titre, elle aurait disparu de la v2.4.0 sans que rien ne le signale.
 
@@ -433,7 +433,7 @@ bash changelog.sh --titre "feat: export CSV des commandes"
 bash changelog.sh --verifier
 ```
 
-Il n'y a plus d'échappatoire `skip-changelog` : toute PR a un type, et une PR de coquille s'intitule `docs:` ou `chore:`.
+Il n'y a plus d'échappatoire `skip-changelog` : toute PR a un type, et une PR de coquille s'intitule `docs:` ou `chore:`, deux types qui restent hors du CHANGELOG.
 
 #### Publier une version, dans un projet généré
 
@@ -715,7 +715,9 @@ bash changelog.sh              # écrit CHANGELOG.md
 bash changelog.sh --verifier   # compare sans écrire, sort 1 si périmé
 ```
 
-C'est possible parce que tous les commits suivent la convention `type: sujet`. Les types sont rangés en rubriques Keep a Changelog — `feat` dans Ajouté, `fix` dans Corrigé, `refactor` dans Modifié — et un type absent de la table n’apparaît pas. C’est un filtre, pas un oubli : `release:`, utilisé pour les commits de bump, est délibérément hors table pour cette raison — voir [Publier une version](#publier-une-version).
+C'est possible parce que tous les commits suivent la convention `type: sujet`. Les types sont rangés en rubriques Keep a Changelog (`feat` dans Ajouté, `fix` dans Corrigé, `refactor` et `perf` dans Modifié), et un type absent de la table n'apparaît pas. C'est un filtre, pas un oubli : `docs`, `test`, `ci`, `chore` et `release` sont reconnus mais tenus hors table, parce qu'ils ne changent rien pour qui utilise le script (voir [Publier une version](#publier-une-version)).
+
+**Dans ce dépôt, un modèle modifié change le produit.** Il prend donc `feat`, `fix` ou `refactor`, jamais `docs`, même quand le modèle est un fichier de documentation : c'est ce que les projets générés reçoivent, et c'est la même logique que la règle de version (un modèle modifié fait une mineure). `docs:` reste pour le README de ce dépôt.
 
 **Seules les versions taguées y figurent.** Il n'y a pas de section « Non publié » : elle aurait recopié `git log` à l'identique, sans rien y ajouter, et surtout elle aurait changé à chaque commit — obligeant à régénérer le fichier en permanence.
 
@@ -758,7 +760,7 @@ Le tag se pose **avant** la régénération : c'est lui qui fait exister la sect
 
 **Pourquoi le bump a son propre commit.** Le tag pointe alors sur un commit dont tout le contenu dit « ceci est la release », et le commit de feature reste transportable — cherry-pickable ailleurs sans traîner un numéro de version qui n'a de sens que sur `main`.
 
-**Pourquoi `release:` et pas `chore:`.** Parce que le type décide de ce qui entre dans le CHANGELOG. `chore` est mappé sur *Interne*, et le bump y produisait une ligne qui ne dit rien :
+**Pourquoi `release:` et pas `chore:`.** À l'origine, parce que `chore` était rangé dans une rubrique *Interne*, et le bump y produisait une ligne qui ne disait rien :
 
 ```
 ## [1.2.0] - 2026-08-31      ← le titre porte déjà la version
@@ -766,9 +768,9 @@ Le tag se pose **avant** la régénération : c'est lui qui fait exister la sect
 - VERSION 1.2.0              ← et cette ligne la répète
 ```
 
-`release` n'est dans aucune rubrique, donc le commit n'apparaît pas — le mécanisme prévu par la table, utilisé pour ce qu'il est.
+Depuis la v3.2.0, `chore` est lui aussi hors du CHANGELOG, et les deux types y ont le même effet. `release` reste le type du bump : il distingue dans `git log` le commit que porte le tag, et l'`AGENTS.md` des projets le nomme.
 
-> ⚠️ **Ne pas ajouter `release` aux `RUBRIQUES`** par souci d'exhaustivité : c'est précisément son absence qui le rend utile. Et ne pas retirer `chore` de la table pour obtenir le même effet — il porte de vraies entrées, comme `chore: ajouter .gitattributes (eol=lf)` en v1.0.0, qui disparaîtraient d'une version déjà publiée.
+> ⚠️ **Ne pas ajouter `release` aux `RUBRIQUES`** par souci d'exhaustivité : c'est précisément son absence qui le rend utile. La v3.2.0 a sorti `docs`, `test`, `ci` et `chore` de la table, en sachant ce que ça coûtait : leurs lignes ont quitté les versions déjà publiées, `chore: ajouter .gitattributes (eol=lf)` en v1.0.0 compris. Elles restent dans `git log` et sous leurs tags.
 
 ## Après avoir modifié le script
 
@@ -783,7 +785,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 333 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 343 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # Sous Git Bash (Windows), forcer les vrais liens symboliques :

@@ -19,23 +19,20 @@ set -Eeuo pipefail
 # sortie. Un type absent de cette table n'apparaît pas : un CHANGELOG
 # exhaustif est un git log déguisé.
 #
-# `release:` est volontairement absent : les commits de bump de version
-# l'utilisent pour porter le tag sans apparaître dans le livrable. Ne pas
-# l'ajouter ici - c'est son absence qui le rend utile.
+# Seuls y entrent les types qui changent quelque chose pour qui utilise le
+# projet, comme les rubriques de Keep a Changelog. Une PR de doc, de test ou
+# de CI ne change rien pour lui : elle se lit dans git log.
 RUBRIQUES=(
   "feat|Ajouté"
   "fix|Corrigé"
   "refactor|Modifié"
   "perf|Modifié"
-  "docs|Documentation"
-  "test|Interne"
-  "ci|Interne"
-  "chore|Interne"
 )
 
 # Types reconnus mais tenus hors du CHANGELOG : --titre et --plage les
-# acceptent. `init` est le type du commit initial posé par init-project.
-HORS_CHANGELOG=(release init)
+# acceptent. `release` porte les bumps de version, `init` le commit initial
+# posé par init-project.
+HORS_CHANGELOG=(release init docs test ci chore)
 
 # Le découpage « type(portée)!: sujet », partagé par la génération et par le
 # contrôle : deux copies de cette règle finiraient par ne plus reconnaître
