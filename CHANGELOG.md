@@ -12,6 +12,22 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 > `git log` - l'y recopier obligerait à régénérer ce fichier à chaque
 > commit, pour une information qui existe déjà.
 
+## [3.2.0] - 2026-12-02
+
+### Ajouté
+- AGENTS.md publie la Release avec la section du CHANGELOG
+- --no-design, et la relance signale un design/ retiré
+- une rubrique Sécurité, alimentée par le type security
+
+### Corrigé
+- changelog.sh --verifier ignore les CRLF de la copie de travail
+- plus de tiret cadratin dans docs/README.md généré
+- la doc générée passe par Git Bash depuis PowerShell
+- le contrôle ADR dit qu'il ne lit que les chemins du diff
+
+### Modifié
+- docs, test, ci et chore restent hors du CHANGELOG
+
 ## [3.1.0] - 2026-12-02
 
 ### Ajouté
