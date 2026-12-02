@@ -478,19 +478,38 @@ Un déploiement à chaque push sur `main` vit dans son propre workflow et ignore
 
 ### Passer un projet v2 au CHANGELOG engendré
 
-Le scaffold est additif : relancer `init-project` avec les mêmes flags n'ajoute que `changelog.sh`, et signale que `.ci/check-changelog.sh` est encore là. Le reste se fait à la main, dans cet ordre :
+Le scaffold est additif : relancer `init-project` avec les mêmes flags ajoute `changelog.sh`, et signale que `.ci/check-changelog.sh` est encore là. Il recrée aussi ce que le projet a supprimé, `design/` compris : si le projet l'a retiré, relancer avec `--no-design` (le script prévient avant de le recréer). Le reste se fait à la main, dans cet ordre :
 
 1. **Décider du sort du CHANGELOG écrit à la main.** `bash changelog.sh` le remplace en entier. Soit taguer après coup les versions passées (`git tag -a vX.Y.Z <sha>`), pour qu'elles réapparaissent depuis les commits, soit accepter un historique qui commence au premier tag. Avant de taguer, `bash changelog.sh --plage $(git rev-list --max-parents=0 HEAD) HEAD` liste les commits sans type, qui n'apparaîtront pas.
+
+   **Le message d'un tag annoté n'entre pas dans le CHANGELOG** : `changelog.sh` ne lit que les sujets de commit. Recopier l'ancien détail d'une version dans `git tag -a` le garde dans le tag et dans la Release de la forge, pas dans `CHANGELOG.md`, qui n'aura pour cette version que les lignes tirées de ses commits typés. Une Release par version passée (`gh release create vX.Y.Z --verify-tag --notes-file <ancien détail>`), et une ligne dans le README du projet qui y renvoie, évitent que ce détail se perde.
 2. Supprimer `.ci/check-changelog.sh`.
 3. Remplacer `.github/workflows/changelog.yml` par le modèle de `templates/`. Sur GitLab, remplacer les seuls jobs `verifie:*` de `.gitlab-ci.yml` et ajouter `verifie:commits` : le fichier porte peut-être d'autres jobs.
-4. Template de PR/MR : remplacer la case CHANGELOG et le commentaire `skip-changelog` par ceux du modèle.
-5. `AGENTS.md` : la ligne « Une PR est prête », la ligne « Une version est à publier », les lignes « Préfixes de commit » et « Fusion » de la section Git, la section « Publier une version ».
-6. `docs/README.md` : la section « Le CHANGELOG ».
+4. Template de PR/MR : remplacer la case CHANGELOG et le commentaire `skip-changelog` par ceux du modèle. Sans `design/`, retirer la case `design/contexte.md`.
+5. `AGENTS.md` : la ligne « Une PR est prête », la ligne « Une version est à publier », la ligne « Avant d'ouvrir une PR », les lignes « Préfixes de commit » et « Fusion » de la section Git, la section « Publier une version ».
+6. `docs/README.md` : la section « Le CHANGELOG ». Si le fichier est remplacé par le modèle plutôt que retouché, remettre la date d'origine sur la ligne « Créé le » : le modèle y met la date du jour.
 7. `.gitattributes` : retirer `CHANGELOG.md merge=union`.
-8. Côté forge : squash imposé, message = titre de PR (voir le tableau ci-dessus), supprimer le label `skip-changelog`, garder le job en check requis.
-9. `bash changelog.sh`, puis `bash changelog.sh --verifier`, dans une PR `docs: CHANGELOG engendré`.
+8. Côté forge : squash imposé, message = titre de PR (voir le tableau ci-dessus), le label `adr-non-structurant` créé, le label `skip-changelog` supprimé, le job gardé en check requis. Sur GitHub, depuis le dossier du projet :
+
+   ```bash
+   gh api -X PATCH 'repos/{owner}/{repo}' -F allow_merge_commit=false -F allow_rebase_merge=false -F allow_squash_merge=true -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY
+   gh label create adr-non-structurant --description "Faux positif du contrôle ADR : rien de structurant"
+   gh label delete skip-changelog --yes
+   ```
+
+   `gh` remplace `{owner}` et `{repo}` par le dépôt du dossier courant, et les guillemets simples valent pour bash comme pour PowerShell. `-F` passe `true` et `false` en booléens, `-f` en chaînes. Seul `squash_merge_commit_title=PR_TITLE` compte pour le CHANGELOG, qui ne lit que le sujet. `PR_BODY` garde la description de la PR dans le corps du commit, `BLANK` le laisse vide. Le check requis se règle dans l'interface (Settings › Branches).
+9. `bash changelog.sh`, puis `bash changelog.sh --verifier`, dans une PR `chore: CHANGELOG engendré` : elle ne change rien pour qui utilise le projet, et reste hors du CHANGELOG.
 
 Un projet né en 3.0.0 n'a qu'une chose à rattraper : quand GitHub affiche « Node.js 20 is deprecated », remplacer `actions/checkout@v4` par `actions/checkout@v7` dans `.github/workflows/changelog.yml` (deux lignes). Un projet v2 l'obtient avec l'étape 3.
+
+**Un projet né en 3.1.0, ou migré en 3.1.0, se met à niveau 3.2.0 ainsi**, dans une PR `chore:` :
+
+1. Recopier `changelog.sh` depuis `templates/`, puis `bash changelog.sh` : les rubriques Documentation et Interne quittent les sections publiées, et `security:` devient un type reconnu.
+2. `AGENTS.md` : les lignes « Préfixes de commit et titres de PR » et « Une PR est prête », la phrase « Lire le contenu du diff… » de la ligne « Avant d'ouvrir une PR », l'étape 5 de « Publier une version ».
+3. Template de PR ou de MR : la case du titre, le commentaire des types, la phrase « Elle ne lit que les chemins du diff… », et la case `design/contexte.md` à retirer si le projet n'a pas de `design/`.
+4. `docs/README.md` : le paragraphe Git Bash sous les contrôles locaux, et la parenthèse qui remplace le tiret cadratin de la ligne `settings.json`.
+5. Facultatif : le commentaire du job `commits` dans `.github/workflows/changelog.yml`.
+6. Aux relances suivantes, `--no-design` si `design/` a été retiré.
 
 ### La question « Décision structurante »
 
