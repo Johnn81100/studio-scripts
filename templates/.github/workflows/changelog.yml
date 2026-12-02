@@ -36,6 +36,8 @@ jobs:
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: bash .ci/check-adr.sh "origin/${{ github.base_ref }}"
 
+  # Ne tourne qu'au push sur main, après fusion : sur une PR, GitHub
+  # l'affiche « skipped », c'est voulu (et verifie l'est au push).
   commits:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
