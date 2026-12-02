@@ -663,6 +663,8 @@ if grep -rq "skip-changelog" .github docs AGENTS.md; then ko "skip-changelog enc
 if grep -qF 'merge=union' .gitattributes; then ko "--web --github : merge=union encore déclaré"; else ok "--web --github : aucun merge=union"; fi
 if grep -q '^| Fusion | Squash uniquement' AGENTS.md; then ok "AGENTS.md : fusion en squash"; else ko "AGENTS.md : stratégie de fusion absente"; fi
 if grep -q '^## Publier une version' AGENTS.md; then ok "AGENTS.md : procédure de release"; else ko "AGENTS.md : procédure de release absente"; fi
+# Sans --verify-tag, gh crée le tag manquant sur la branche par défaut.
+if grep -q 'gh release create vx.y.z --verify-tag' AGENTS.md; then ok "AGENTS.md : Release, tag vérifié"; else ko "AGENTS.md : Release absente ou sans --verify-tag"; fi
 if grep -q 'Titre de la PR au format `type: sujet`' .github/pull_request_template.md; then ok "template PR : le titre est la ligne du CHANGELOG"; else ko "template PR : rappel du titre absent"; fi
 if echo "$out" | grep -q "tient son CHANGELOG"; then ko "projet neuf : avertissement v2 à tort"; else ok "projet neuf : aucun avertissement v2"; fi
 

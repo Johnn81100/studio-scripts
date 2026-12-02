@@ -460,6 +460,9 @@ La procédure est écrite dans l'`AGENTS.md` du projet. Elle sépare ce qui revi
 2. Si le projet porte son numéro dans un fichier (`package.json`, `pubspec.yaml`…), une PR `release: x.y.z` le monte. Sinon, rien.
 3. L'humain pose `git tag -a vx.y.z` sur le commit de `main` et le pousse.
 4. Une PR `docs: CHANGELOG vx.y.z` contient la sortie de `bash changelog.sh`.
+5. Une fois cette PR fusionnée, l'humain publie la Release de la forge, avec pour notes la section du CHANGELOG que l'agent a préparée : `gh release create vx.y.z --verify-tag --title vx.y.z --notes-file <notes>` sur GitHub, Deploy › Releases sur GitLab.
+
+La Release est l'endroit où le détail d'une version se lit sur le site. `--verify-tag` n'est pas une précaution de style : sans lui, `gh` crée le tag manquant sur la pointe de la branche par défaut, qui n'est pas forcément le commit voulu. Pas d'option `changelog.sh --section` pour extraire la section : l'agent la recopie depuis le fichier qu'il vient d'engendrer. Si ce geste devient fréquent, c'est le moment d'en ajouter une.
 
 Le tag d'abord, comme dans ce dépôt : c'est lui qui fait exister la section, et sa date vient du commit tagué. Rien ne régénère automatiquement : un job qui commiterait sur `main` contournerait sa protection. Entre le tag et la quatrième étape, `--verifier` échoue sur toute PR : c'est le rappel, et la régénération peut se faire dans la PR qui échoue.
 
@@ -802,7 +805,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 357 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 358 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # Sous Git Bash (Windows), forcer les vrais liens symboliques :

@@ -69,6 +69,13 @@ l'humain ; l'agent prépare et propose.
 3. L'humain pose `git tag -a vx.y.z` sur le commit de `main` et le pousse.
 4. Branche `docs/changelog-vx.y.z`, `bash changelog.sh`, PR
    `docs: CHANGELOG vx.y.z`.
+5. Une fois cette PR fusionnée, la Release de la forge : c'est là que le
+   détail d'une version se lit sur le site. L'agent prépare les notes, la
+   section de `CHANGELOG.md` pour cette version sans son titre ; l'humain
+   publie. Sur GitHub :
+   `gh release create vx.y.z --verify-tag --title vx.y.z --notes-file <notes>`.
+   Sans `--verify-tag`, un tag absent du dépôt distant serait créé sur la
+   branche par défaut. Sur GitLab : Deploy › Releases › New release.
 
 Entre le tag et cette PR, la vérification du CHANGELOG échoue sur toute PR :
 c'est le rappel. Un déploiement à chaque push sur `main` n'est pas une
