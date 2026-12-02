@@ -515,6 +515,7 @@ done
 if [ -z "$manquants" ]; then ok "AGENTS.md : les six types de branche listés"; else ko "AGENTS.md : types de branche absents :$manquants"; fi
 if printf '%s' "$section_git" | grep -q 'feat/12-carte-pays'; then ok "AGENTS.md : exemple avec numéro d'issue"; else ko "place du numéro d'issue non montrée"; fi
 if printf '%s' "$section_git" | grep -q '`.claude/worktrees/`'; then ok "AGENTS.md : emplacement des worktrees"; else ko "emplacement des worktrees absent"; fi
+if printf '%s' "$section_git" | grep -qF 'git push -u origin main'; then ok "AGENTS.md : main seule au premier push"; else ko "AGENTS.md : premier push non cadré"; fi
 
 # Commités : c'est tout l'intérêt, ils doivent survivre au clone.
 if git check-ignore -q AGENTS.md 2>/dev/null; then ko "AGENTS.md ignoré par git"; else ok "AGENTS.md non ignoré"; fi

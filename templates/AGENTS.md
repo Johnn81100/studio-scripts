@@ -48,6 +48,7 @@ consigne un arbitrage réel et les options écartées, pas une intention.
 | Types | `feat`, `fix`, `docs`, `refactor`, `test`, `chore` - les mêmes que les préfixes de commit. |
 | Préfixes de commit et titres de PR | Les six types, plus `perf`, `ci`, et `release` pour un bump de version (hors CHANGELOG). Un autre type disparaît du CHANGELOG, et la CI le refuse. |
 | Fusion | Squash uniquement : le titre de la PR devient le commit sur `main`, puis la ligne du CHANGELOG. |
+| Premier push | `main` seule, avant toute autre branche : `git push -u origin main`. Sur un dépôt distant vide, la forge peut retenir comme branche par défaut une autre branche poussée en même temps. Si c'est arrivé, remettre `main` dans les réglages du dépôt. |
 | Avec une issue | Le numéro s'insère après le type : `feat/12-carte-pays`. |
 | Où travailler | Un worktree par branche, rangé dans `.claude/worktrees/`. |
 

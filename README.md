@@ -370,12 +370,15 @@ Une session qui s'interdit de supposer une convention de branche bloque au premi
 | Types | `feat`, `fix`, `docs`, `refactor`, `test`, `chore` | Les six préfixes de commit les plus courants : un seul vocabulaire à retenir |
 | Préfixes de commit | Les six, plus `perf`, `ci` et `release` | La table de `changelog.sh` : un autre type disparaît du CHANGELOG, et la CI le refuse |
 | Fusion | Squash uniquement, le titre de PR devient le commit | Une PR, une ligne de CHANGELOG, rédigée avant la fusion |
+| Premier push | `main` seule, avant toute autre branche | La branche par défaut du dépôt distant, sans la corriger après coup |
 | Avec une issue | Le numéro après le type : `feat/12-carte-pays` | Le lien branche/issue sans casser le tri par type |
 | Où travailler | Un worktree par branche, dans `.claude/worktrees/` | Deux sessions en parallèle sans se déplacer le sol |
 
 Ce sont des défauts, pas des contraintes : ils vivent dans l'`AGENTS.md` du projet, qui est un fichier du projet. Une équipe qui livre depuis `develop`, ou qui nomme ses branches en anglais, change la ligne concernée et le reste tient.
 
 **Ce qui n'y est pas : le dépôt distant.** Où il vit, à quel nom il est créé, à partir de quand : ce sont des questions de contexte, pas des conventions de branche. Un projet en prestation, un projet perso et un fork interne y répondent différemment, et aucune valeur par défaut ne serait vraie plus d'une fois sur deux. Une telle règle s'ajoute à la main dans l'`AGENTS.md` du projet qui en a besoin.
+
+Une exception : le premier push. Pousser `main` seule d'abord est vrai pour tout projet, quel que soit le dépôt distant, et l'oublier fait d'une autre branche la branche par défaut : les outils de revue ne relisent plus les PR vers `main`, et un clone ressort la mauvaise branche.
 
 > **La règle d'entrée du scaffold porte sur les fichiers**, pas sur les sections : celle-ci n'ajoute rien à maintenir, elle remplit un fichier qui existe déjà. Le filtre qu'elle doit passer est celui d'`AGENTS.md` : une règle qui, sans le dépôt, resterait sur la machine de celui qui a créé le projet.
 
@@ -780,7 +783,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 332 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 333 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # Sous Git Bash (Windows), forcer les vrais liens symboliques :
