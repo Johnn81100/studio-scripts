@@ -22,10 +22,10 @@ Cette PR tranche-t-elle une décision structurante ? Coche une seule case.
 
 ## Checklist
 
-- [ ] Titre de la PR au format `type: sujet` ; pour feat, fix, refactor et perf, rédigé pour le lecteur du CHANGELOG : c'est la ligne qui y entrera
+- [ ] Titre de la PR au format `type: sujet` ; pour feat, fix, refactor, perf et security, rédigé pour le lecteur du CHANGELOG : c'est la ligne qui y entrera
 - [ ] `docs/security/owasp.md` : ligne à jour si auth / données / entrées
 - [ ] `design/contexte.md` : à jour si une valeur de design a été introduite
 
-<!-- Types du CHANGELOG : feat, fix, refactor, perf. Acceptés hors
+<!-- Types du CHANGELOG : feat, fix, refactor, perf, security. Acceptés hors
      CHANGELOG : docs, test, ci, chore, et release pour un bump de version.
      La CI refuse un type inconnu : sa ligne disparaîtrait sans bruit. -->

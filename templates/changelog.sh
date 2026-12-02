@@ -21,12 +21,15 @@ set -Eeuo pipefail
 #
 # Seuls y entrent les types qui changent quelque chose pour qui utilise le
 # projet, comme les rubriques de Keep a Changelog. Une PR de doc, de test ou
-# de CI ne change rien pour lui : elle se lit dans git log.
+# de CI ne change rien pour lui : elle se lit dans git log. `security` alimente
+# la rubrique Sécurité : une faille corrigée se signale à part, pas noyée
+# dans les corrections.
 RUBRIQUES=(
   "feat|Ajouté"
   "fix|Corrigé"
   "refactor|Modifié"
   "perf|Modifié"
+  "security|Sécurité"
 )
 
 # Types reconnus mais tenus hors du CHANGELOG : --titre et --plage les

@@ -672,7 +672,7 @@ check "projet neuf : CHANGELOG.md à jour sans régénération" "$?" "0"
 
 # Le titre de PR devient la ligne du CHANGELOG : un type inconnu l'y ferait
 # disparaître sans bruit, d'où un refus à l'ouverture de la PR.
-for t in "feat: export CSV" "fix(api): délai" "feat(api)!: nouveau contrat" "release: 1.0.0" "init: structure" "docs: guide" "test: cas limite" "ci: job" "chore: outillage"; do
+for t in "feat: export CSV" "fix(api): délai" "feat(api)!: nouveau contrat" "release: 1.0.0" "init: structure" "docs: guide" "test: cas limite" "ci: job" "chore: outillage" "security: jeton expiré refusé"; do
   bash changelog.sh --titre "$t" >/dev/null 2>&1
   check "--titre accepte « $t »" "$?" "0"
 done
@@ -948,6 +948,7 @@ ecrire_et_commiter "docs: un guide"                e
 ecrire_et_commiter "test: un cas"                  f
 ecrire_et_commiter "ci: un job"                    g
 ecrire_et_commiter "chore: une tâche"              h
+ecrire_et_commiter "security: une faille fermée"   i
 
 # Sans tag, rien n'est publié : le fichier le dit au lieu de recopier git log.
 bash "$CHG" >/dev/null 2>&1
@@ -966,6 +967,9 @@ if grep -qxF -- '- réglage revu' CHANGELOG.md; then ok "génération : portée 
 for l in "un guide" "un cas" "un job" "une tâche"; do
   if grep -qxF -- "- $l" CHANGELOG.md; then ko "hors CHANGELOG inscrit : $l"; else ok "hors CHANGELOG : « $l » absent"; fi
 done
+# Une faille corrigée a sa rubrique, en dernier comme dans Keep a Changelog.
+if grep -qxF -- '- une faille fermée' CHANGELOG.md; then ok "security : ligne inscrite"; else ko "security : ligne absente"; fi
+if [ "$(grep '^### ' CHANGELOG.md | tail -1)" = "### Sécurité" ]; then ok "security : rubrique Sécurité, en dernier"; else ko "rubrique Sécurité absente ou mal placée"; fi
 for r in Documentation Interne; do
   if grep -qx "### $r" CHANGELOG.md; then ko "rubrique $r encore engendrée"; else ok "rubrique $r absente"; fi
 done

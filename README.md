@@ -368,7 +368,7 @@ Une session qui s'interdit de supposer une convention de branche bloque au premi
 | Branche d'intégration | `main`, jamais de développement dessus | La branche à ne pas toucher, et la base des autres |
 | Nom de branche | `type/description`, en français, minuscules, tirets | Nommer sans demander |
 | Types | `feat`, `fix`, `docs`, `refactor`, `test`, `chore` | Les six préfixes de commit les plus courants : un seul vocabulaire à retenir |
-| Préfixes de commit | Les six, plus `perf`, `ci` et `release` | La table de `changelog.sh` : `feat`, `fix`, `refactor` et `perf` entrent au CHANGELOG, les autres restent dans `git log`. Un type inconnu est refusé par la CI |
+| Préfixes de commit | Les six, plus `perf`, `ci`, `security` et `release` | La table de `changelog.sh` : `feat`, `fix`, `refactor`, `perf` et `security` entrent au CHANGELOG, les autres restent dans `git log`. Un type inconnu est refusé par la CI |
 | Fusion | Squash uniquement, le titre de PR devient le commit | Une PR, une ligne de CHANGELOG, rédigée avant la fusion |
 | Premier push | `main` seule, avant toute autre branche | La branche par défaut du dépôt distant, sans la corriger après coup |
 | Avec une issue | Le numéro après le type : `feat/12-carte-pays` | Le lien branche/issue sans casser le tri par type |
@@ -406,7 +406,7 @@ Cela tient à deux conditions, que la CI contrôle :
 | Le fichier commité correspond à l'historique | Une édition à la main, ou un tag sans régénération | `changelog.sh --verifier`, à chaque PR/MR |
 | Les commits arrivés sur `main` ont un type connu | Un titre retouché dans la boîte de squash, ou une poussée directe | `changelog.sh --plage`, à chaque push sur `main` (filet : il signale, il ne bloque pas) |
 
-Le contrôle des types lit la même table que la génération : deux listes finiraient par diverger. N'entrent au CHANGELOG que les types qui changent quelque chose pour qui utilise le projet, comme les rubriques de Keep a Changelog : `feat` (Ajouté), `fix` (Corrigé), `refactor` et `perf` (Modifié). `docs`, `test`, `ci`, `chore`, `release` et `init` sont reconnus mais tenus hors du fichier. Les deux derniers servent aux bumps de version et au commit initial du scaffold. Une PR de migration d'outillage ne change rien pour l'utilisateur du projet : elle s'intitule `chore:` et ne s'inscrit pas. Les commits d'une branche ne sont pas contrôlés : en squash, ils n'atteignent pas `main`.
+Le contrôle des types lit la même table que la génération : deux listes finiraient par diverger. N'entrent au CHANGELOG que les types qui changent quelque chose pour qui utilise le projet, comme les rubriques de Keep a Changelog : `feat` (Ajouté), `fix` (Corrigé), `refactor` et `perf` (Modifié), `security` (Sécurité), pour qu'une faille corrigée ne se noie pas dans les corrections. `docs`, `test`, `ci`, `chore`, `release` et `init` sont reconnus mais tenus hors du fichier. Les deux derniers servent aux bumps de version et au commit initial du scaffold. Une PR de migration d'outillage ne change rien pour l'utilisateur du projet : elle s'intitule `chore:` et ne s'inscrit pas. Les commits d'une branche ne sont pas contrôlés : en squash, ils n'atteignent pas `main`.
 
 Le cas qui a motivé le contrôle du titre est réel : la PR #7 de ce dépôt s'intitulait « Ajouter part-modeles.ps1 : … », sans préfixe. Fusionnée en squash sur son titre, elle aurait disparu de la v2.4.0 sans que rien ne le signale.
 
@@ -715,7 +715,7 @@ bash changelog.sh              # écrit CHANGELOG.md
 bash changelog.sh --verifier   # compare sans écrire, sort 1 si périmé
 ```
 
-C'est possible parce que tous les commits suivent la convention `type: sujet`. Les types sont rangés en rubriques Keep a Changelog (`feat` dans Ajouté, `fix` dans Corrigé, `refactor` et `perf` dans Modifié), et un type absent de la table n'apparaît pas. C'est un filtre, pas un oubli : `docs`, `test`, `ci`, `chore` et `release` sont reconnus mais tenus hors table, parce qu'ils ne changent rien pour qui utilise le script (voir [Publier une version](#publier-une-version)).
+C'est possible parce que tous les commits suivent la convention `type: sujet`. Les types sont rangés en rubriques Keep a Changelog (`feat` dans Ajouté, `fix` dans Corrigé, `refactor` et `perf` dans Modifié, `security` dans Sécurité), et un type absent de la table n'apparaît pas. C'est un filtre, pas un oubli : `docs`, `test`, `ci`, `chore` et `release` sont reconnus mais tenus hors table, parce qu'ils ne changent rien pour qui utilise le script (voir [Publier une version](#publier-une-version)).
 
 **Dans ce dépôt, un modèle modifié change le produit.** Il prend donc `feat`, `fix` ou `refactor`, jamais `docs`, même quand le modèle est un fichier de documentation : c'est ce que les projets générés reçoivent, et c'est la même logique que la règle de version (un modèle modifié fait une mineure). `docs:` reste pour le README de ce dépôt.
 
@@ -785,7 +785,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 343 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 346 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # Sous Git Bash (Windows), forcer les vrais liens symboliques :
