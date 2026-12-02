@@ -20,16 +20,10 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 ### Corrigé
 - le workflow généré passe à actions/checkout v7
 
-### Interne
-- actions/checkout v7 dans la CI du dépôt
-
 ## [3.0.0] - 2026-12-02
 
 ### Ajouté
 - le CHANGELOG des projets générés s'engendre depuis les titres de PR
-
-### Documentation
-- passer un projet v2 au CHANGELOG engendré
 
 ## [2.4.0] - 2026-11-24
 
@@ -47,10 +41,6 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 - la branche main sans exiger git 2.28
 - le dépôt généré naît sur main, comme le supposent ses modèles
 
-### Documentation
-- deux dérives du README, dont un chiffre sans gardien
-- la règle d'entrée du scaffold, et son domaine de validité
-
 ## [2.2.2] - 2026-08-31
 
 ### Corrigé
@@ -60,13 +50,6 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 
 ### Corrigé
 - reconnaître un dépôt git dans un worktree
-
-### Documentation
-- dire que la suite saute un test sous Git Bash
-
-### Interne
-- le README doit annoncer le nombre de cas réellement exécuté
-- le test du symlink appelait le script sans ses flags
 
 ## [2.2.0] - 2026-08-31
 
@@ -79,9 +62,6 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 - le refus suggère les flags lus sur le disque, et .graft/ s'en va
 - --simuler, dit ce qui serait créé sans rien écrire
 
-### Documentation
-- le bump de VERSION prend son propre commit, en release:
-
 ## [2.0.0] - 2026-08-31
 
 ### Ajouté
@@ -93,9 +73,6 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 - signaler un CLAUDE.md qui n'importe pas AGENTS.md
 - sixième pilier Sobriété dans architecture.md
 
-### Interne
-- VERSION 1.2.0
-
 ## [1.1.0] - 2026-08-28
 
 ### Ajouté
@@ -103,11 +80,6 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 
 ### Modifié
 - le CHANGELOG ne liste plus que les versions taguées
-
-### Interne
-- assertions en if/then/else, désactivation SC2015 retirée
-- linter exploitable sur les trois scripts
-- refuser une VERSION qui diverge du tag
 
 ## [1.0.0] - 2026-08-27
 
@@ -136,24 +108,3 @@ versionnage selon [Semantic Versioning](https://semver.org/lang/fr/).
 
 ### Modifié
 - sortir les modèles du script vers templates/
-
-### Documentation
-- aiguillage en tête et README rangé par lecteur
-- expliquer les dossiers cachés dans le projet généré
-- documenter --gitlab, la protection du CHANGELOG et OWASP par section
-- retirer l'exemple --mobile --no-docs
-- sections « Ce que le script ne fait pas » et « En cas d'échec »
-- section Prérequis (bash, git, shellcheck)
-- --no-docs retire aussi CHANGELOG.md, et mention du .gitkeep
-- installer via un alias plutôt qu'un symlink
-- update README with robustness fixes
-- .gitattributes dans structure, note repo existant
-- ajout guard HOME/racine
-- rollback atomique et compatibilité cross-platform
-- add README
-
-### Interne
-- valeur factice explicite dans le fixture .env
-- actions/checkout v4 -> v5
-- suite de tests sur ubuntu, macos et windows
-- ajouter .gitattributes (eol=lf)
