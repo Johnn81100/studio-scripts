@@ -459,6 +459,8 @@ Le scaffold est additif : relancer `init-project` avec les mêmes flags n'ajoute
 8. Côté forge : squash imposé, message = titre de PR (voir le tableau ci-dessus), supprimer le label `skip-changelog`, garder le job en check requis.
 9. `bash changelog.sh`, puis `bash changelog.sh --verifier`, dans une PR `docs: CHANGELOG engendré`.
 
+Un projet né en 3.0.0 n'a qu'une chose à rattraper : quand GitHub affiche « Node.js 20 is deprecated », remplacer `actions/checkout@v4` par `actions/checkout@v7` dans `.github/workflows/changelog.yml` (deux lignes). Un projet v2 l'obtient avec l'étape 3.
+
 ### La question « Décision structurante »
 
 Le déclencheur ADR d'`AGENTS.md` a un angle mort : aucun diff ne dit qu'une décision vient d'être tranchée. Le template de PR/MR pose donc la question à chaque ouverture, avec deux cases, `Non` et `Oui, un ADR est ajouté`, et la liste des critères en commentaire.
