@@ -39,6 +39,11 @@ bash changelog.sh --titre "feat: export CSV des commandes"
 bash changelog.sh --verifier
 ```
 
+Sous Windows, ces commandes se tapent dans Git Bash. Dans PowerShell, `bash`
+lance WSL, qui ne lit pas un dépôt ou un worktree Windows et peut annoncer à
+tort un CHANGELOG périmé. Depuis PowerShell, appeler Git Bash par son chemin :
+`& "$env:ProgramFiles\Git\bin\bash.exe" changelog.sh --verifier`.
+
 Publier une version : voir la section du même nom dans `AGENTS.md`.
 
 Créé le {{DATE}}

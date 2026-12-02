@@ -41,10 +41,16 @@ source ~/.bashrc
 
 L'alias pointe directement sur le dépôt : une modification du script est prise en compte immédiatement, il n'y a pas de copie à synchroniser.
 
-Un alias n'existe que dans un shell bash interactif. Depuis un script, depuis PowerShell ou depuis un outil qui lance une commande non interactive, appeler le chemin complet :
+Un alias n'existe que dans un shell bash interactif. Depuis un script ou depuis un outil qui lance une commande non interactive, appeler le chemin complet :
 
 ```bash
 bash ~/Studio/studio-scripts/init-project.sh
+```
+
+Depuis PowerShell, pas `bash` seul : sous Windows, il lance WSL, qui ne lit pas un dépôt ou un worktree Windows (`changelog.sh --verifier` y annonce à tort un CHANGELOG périmé). Appeler Git Bash par son chemin :
+
+```powershell
+& "$env:ProgramFiles\Git\bin\bash.exe" ~/Studio/studio-scripts/init-project.sh --web --github
 ```
 
 Un lien symbolique fonctionne aussi, si tu préfères `~/bin` au `.bashrc` :
@@ -449,6 +455,8 @@ Les mêmes contrôles se lancent en local :
 bash changelog.sh --titre "feat: export CSV des commandes"
 bash changelog.sh --verifier
 ```
+
+Sous Windows, dans Git Bash, ou depuis PowerShell par `& "$env:ProgramFiles\Git\bin\bash.exe" changelog.sh --verifier` (voir [Installation](#installation)). Le `docs/README.md` généré le dit aussi.
 
 Il n'y a plus d'échappatoire `skip-changelog` : toute PR a un type, et une PR de coquille s'intitule `docs:` ou `chore:`, deux types qui restent hors du CHANGELOG.
 
