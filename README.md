@@ -516,7 +516,7 @@ module     features
 
 Les lignes s'ajoutent aux défauts, jamais à leur place. Une ligne sans motif est ignorée avec un avertissement, elle deviendrait sinon une alternative vide qui refuserait tous les `Non`. Le fichier est livré sans ligne active, et `AGENTS.md` porte le déclencheur « la stack est choisie ».
 
-Un signal ne prouve pas qu'une décision a été prise, il oblige à trancher. Une montée de version de dépendance déclenche le premier sans rien de structurant, d'où le label `adr-non-structurant`, à créer côté forge. Un `Non` coché à tort sans aucun de ces signaux passe encore, la relecture rattrape ce qui reste. Sur GitHub, le workflow se relance quand la description change (`edited`) ; GitLab ne relance rien sur une modification de description, il faut relancer le job.
+Un signal ne prouve pas qu'une décision a été prise, il oblige à trancher. Une montée de version de dépendance déclenche le premier sans rien de structurant, d'où le label `adr-non-structurant`, à créer côté forge. Un `Non` coché à tort sans aucun de ces signaux passe encore, la relecture rattrape ce qui reste. Le cas réel : dans vinted-bot, le schéma a changé par un `ALTER TABLE` écrit dans `bot.py`, et aucun signal ne s'est levé. Les signaux ne lisent que les chemins du diff, et c'est délibéré : détecter un schéma par le contenu demanderait de connaître chaque ORM et chaque langage. L'angle mort est donc dit là où l'on tranche, dans la ligne « Avant d'ouvrir une PR » d'`AGENTS.md`, pour l'agent qui propose la réponse, et dans le commentaire du template, pour l'humain qui coche. Sur GitHub, le workflow se relance quand la description change (`edited`) ; GitLab ne relance rien sur une modification de description, il faut relancer le job.
 
 En local : `PR_BODY="$(cat description.md)" bash .ci/check-adr.sh main`.
 
@@ -805,7 +805,7 @@ bash -n init-project.sh
 # 2. Linter - attrape les pièges bash classiques (quoting, tests, expansions)
 shellcheck init-project.sh test-init-project.sh changelog.sh verifier-version.sh
 
-# 3. Suite de tests - 358 cas, dans un dossier temporaire, sans effet sur tes projets
+# 3. Suite de tests - 360 cas, dans un dossier temporaire, sans effet sur tes projets
 bash test-init-project.sh init-project.sh
 
 # Sous Git Bash (Windows), forcer les vrais liens symboliques :

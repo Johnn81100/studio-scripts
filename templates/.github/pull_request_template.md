@@ -18,6 +18,8 @@ Cette PR tranche-t-elle une décision structurante ? Coche une seule case.
      La CI échoue si aucune case n'est cochée, si « Oui » l'est sans
      nouveau fichier dans docs/adr/, ou si « Non » l'est alors que le
      diff touche une dépendance, une migration ou crée un module.
+     Elle ne lit que les chemins du diff : un schéma décrit dans le
+     code (un ALTER TABLE dans un fichier source) passe sans signal.
      Faux positif : label adr-non-structurant. -->
 
 ## Checklist

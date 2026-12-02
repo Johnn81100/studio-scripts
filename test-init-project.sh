@@ -767,6 +767,10 @@ if [ -f .ci/check-adr.sh ]; then ok "check-adr.sh créé"; else ko "check-adr.sh
 # Une consigne ne se teste pas dans son effet, seulement dans sa présence :
 # ce cas garde qu'elle arrive dans le projet généré, au bon moment.
 if grep -q "^| Avant d'ouvrir une PR | proposer à l'humain Oui ou Non" AGENTS.md; then ok "AGENTS.md : Oui/Non proposé avant la PR"; else ko "consigne Oui/Non absente d'AGENTS.md"; fi
+# Les signaux ne lisent que les chemins : l'angle mort doit être dit à ceux
+# qui tranchent, l'agent et l'humain.
+if grep -q "^| Avant d'ouvrir une PR |.*Lire le contenu du diff, pas seulement ses chemins" AGENTS.md; then ok "AGENTS.md : lire le contenu du diff"; else ko "AGENTS.md : angle mort des chemins non dit"; fi
+if grep -q "Elle ne lit que les chemins du diff" .github/pull_request_template.md; then ok "template de PR : angle mort des chemins dit"; else ko "template de PR : angle mort non dit"; fi
 if grep -q "check-adr.sh" .github/workflows/changelog.yml; then ok "workflow : étape ADR"; else ko "workflow sans étape ADR"; fi
 if grep -q "edited" .github/workflows/changelog.yml; then ok "workflow : relancé quand la description change"; else ko "workflow aveugle aux cases cochées après coup"; fi
 BR=$(git branch --show-current)

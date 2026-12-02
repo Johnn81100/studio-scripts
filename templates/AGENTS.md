@@ -24,7 +24,7 @@ Proposer, pas décider. Le contenu se relit avec le client.
 | Une PR est prête | son titre au format `type: sujet`. Pour `feat`, `fix`, `refactor`, `perf` et `security`, le rédiger pour le lecteur du CHANGELOG : c'est la ligne qui y entrera. `CHANGELOG.md` ne s'édite jamais à la main |
 | Une version est à publier | suivre « Publier une version » ci-dessous |
 | La stack est choisie, ou un outil range ses dépendances, migrations ou modules hors des emplacements usuels | vérifier que `.ci/adr-signaux.txt` les couvre, sinon y ajouter la ligne |
-| Avant d'ouvrir une PR | proposer à l'humain Oui ou Non à « Décision structurante », avec la raison tirée du diff et des critères du template, et attendre sa réponse avant de cocher. Pas à la création de la branche : rien n'y est encore tranché |
+| Avant d'ouvrir une PR | proposer à l'humain Oui ou Non à « Décision structurante », avec la raison tirée du diff et des critères du template, et attendre sa réponse avant de cocher. Lire le contenu du diff, pas seulement ses chemins : la CI ne voit un changement de schéma que dans une migration, un `.sql` ou un `schema.prisma`, pas un `ALTER TABLE` écrit dans le code. Pas à la création de la branche : rien n'y est encore tranché |
 
 ## Interdits
 
